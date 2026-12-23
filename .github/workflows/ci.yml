@@ -1,4 +1,4 @@
-name: CI
+name: Checks
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
       - run: pnpm --filter helltext package
 
   zed:
-    name: Build the Zed extension
+    name: Zed extension
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

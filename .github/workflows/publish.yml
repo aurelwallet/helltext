@@ -1,4 +1,4 @@
-name: Publish
+name: Release to npm
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish to npm
+    name: Stage new versions
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,7 +32,7 @@ jobs:
       - run: pnpm test
       # Each package keeps its own version. Versions not yet on npm are staged,
       # in dependency order, and approved by hand with 2FA.
-      - name: Stage new versions
+      - name: Stage each new version
         run: |
           for dir in packages/helltext packages/plugin-kit packages/language-server; do
             name=$(node -p "require('./$dir/package.json').name")
