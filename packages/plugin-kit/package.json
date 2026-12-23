@@ -1,0 +1,62 @@
+{
+  "name": "@aurelwallet/plugin-kit",
+  "version": "1.0.0",
+  "description": "What an Aurel plugin is and how Aurel reads messages with one: the manifest, the contract and the reader.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aurelwallet/helltext.git",
+    "directory": "packages/plugin-kit"
+  },
+  "homepage": "https://aurelwallet.com/docs",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "react-native": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./aurel": {
+      "types": "./dist/aurel.d.ts",
+      "react-native": "./src/aurel.ts",
+      "default": "./dist/aurel.js"
+    },
+    "./lists": {
+      "types": "./dist/lists/index.d.ts",
+      "react-native": "./src/lists/index.ts",
+      "default": "./dist/lists/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest --watch"
+  },
+  "dependencies": {
+    "@aurelwallet/helltext": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/testing"
+  ],
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  }
+}

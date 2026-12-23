@@ -1,0 +1,110 @@
+==================
+A recipe
+==================
+
+language 2
+
+# Money out.
+recipe sent
+  capture amount = money(marks "Ksh")
+  output
+    note = "To " + upper(person) # who
+    base.amount = amount
+
+---
+
+(source_file
+  (line
+    (word)
+    (number))
+  (comment)
+  (line
+    (word)
+    (word))
+  (line
+    (word)
+    (word)
+    (operator)
+    (call
+      (word)
+      (word)
+      (string)))
+  (line
+    (word))
+  (line
+    (word)
+    (operator)
+    (string)
+    (operator)
+    (call
+      (word)
+      (word)))
+  (comment)
+  (line
+    (word)
+    (word)
+    (operator)
+    (word)))
+
+==================
+Strings, patterns and lists
+==================
+
+when matches /\d[\d/]+ on\b/i and not contains ~"ksh \"x\""
+let x = coalesce(a, 1.5) in ["a", "b"]
+capture n = words(2..3)
+
+---
+
+(source_file
+  (line
+    (word)
+    (word)
+    (pattern)
+    (word)
+    (word)
+    (word)
+    (operator)
+    (string
+      (escape)
+      (escape)))
+  (line
+    (word)
+    (word)
+    (operator)
+    (call
+      (word)
+      (word)
+      (number))
+    (word)
+    (list
+      (string)
+      (string)))
+  (line
+    (word)
+    (word)
+    (operator)
+    (call
+      (word)
+      (number)
+      (number))))
+
+==================
+A half-written line
+==================
+
+recipe sent
+  find "you have
+  output
+
+---
+
+(source_file
+  (line
+    (word)
+    (word))
+  (line
+    (word))
+  (ERROR)
+  (line
+    (word)))

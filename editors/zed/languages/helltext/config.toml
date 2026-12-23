@@ -1,0 +1,13 @@
+name = "HellText"
+grammar = "helltext"
+path_suffixes = ["hell"]
+line_comments = ["# "]
+tab_size = 2
+hard_tabs = false
+brackets = [
+  { start = "(", end = ")", close = true, newline = false },
+  { start = "[", end = "]", close = true, newline = false },
+  { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+]
+increase_indent_pattern = "^\\s*(recipe\\b.*|define\\b.*|defaults|output|optional|either|or|stacks\\b.*)\\s*(#.*)?$"
+decrease_indent_pattern = "^\\s*or\\s*$"

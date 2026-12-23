@@ -1,0 +1,100 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "HellText",
+  "scopeName": "source.helltext",
+  "patterns": [{ "include": "#line" }],
+  "repository": {
+    "line": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#declaration" },
+        { "include": "#stacks" },
+        { "include": "#capture" },
+        { "include": "#skip" },
+        { "include": "#field" },
+        { "include": "#value" }
+      ]
+    },
+    "comment": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.helltext"
+    },
+    "declaration": {
+      "match": "^\\s*(recipe|define|use)\\s+([A-Za-z_][A-Za-z0-9_]*(?:-[a-z][a-z0-9]*)*)",
+      "captures": {
+        "1": { "name": "keyword.control.helltext" },
+        "2": { "name": "entity.name.function.helltext" }
+      }
+    },
+    "stacks": {
+      "match": "^\\s*(stacks)\\s+(on)\\s+([A-Za-z0-9_-]+)\\s+([A-Za-z0-9_-]+)",
+      "captures": {
+        "1": { "name": "keyword.control.helltext" },
+        "2": { "name": "keyword.control.helltext" },
+        "3": { "name": "entity.name.namespace.helltext" },
+        "4": { "name": "entity.name.function.helltext" }
+      }
+    },
+    "capture": {
+      "match": "^\\s*(capture)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=)\\s*([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "captures": {
+        "1": { "name": "keyword.control.helltext" },
+        "2": { "name": "variable.other.helltext" },
+        "3": { "name": "keyword.operator.helltext" },
+        "4": { "name": "support.function.helltext" }
+      }
+    },
+    "skip": {
+      "match": "^\\s*(skip)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "captures": {
+        "1": { "name": "keyword.control.helltext" },
+        "2": { "name": "support.function.helltext" }
+      }
+    },
+    "field": {
+      "match": "^\\s*((?:base\\.)?[A-Za-z_][A-Za-z0-9_]*)\\s*(?==(?!=))",
+      "captures": {
+        "1": { "name": "variable.other.property.helltext" }
+      }
+    },
+    "value": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#pattern" },
+        {
+          "match": "\\b\\d+(?:\\.\\d+)?\\b",
+          "name": "constant.numeric.helltext"
+        },
+        {
+          "match": "\\b(true|false|none)\\b",
+          "name": "constant.language.helltext"
+        },
+        {
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(?=\\()",
+          "captures": { "1": { "name": "support.function.helltext" } }
+        },
+        {
+          "match": "\\b(language|defaults|define|recipe|when|status|use|expect|find|capture|skip|optional|either|or|check|let|output|text|until|within|and|not|if|in|contains|starts|with|matches|stacks|base|supported|coming)\\b",
+          "name": "keyword.control.helltext"
+        },
+        {
+          "match": "==|!=|<=|>=|<|>|\\+|-|\\*|=|~|\\.\\.",
+          "name": "keyword.operator.helltext"
+        }
+      ]
+    },
+    "string": {
+      "begin": "~?\"",
+      "end": "\"|$",
+      "name": "string.quoted.double.helltext",
+      "patterns": [
+        { "match": "\\\\.", "name": "constant.character.escape.helltext" }
+      ]
+    },
+    "pattern": {
+      "match": "/(?:\\\\.|[^/\\\\])+/[isu]*",
+      "name": "string.regexp.helltext"
+    }
+  }
+}

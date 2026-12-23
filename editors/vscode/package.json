@@ -1,0 +1,72 @@
+{
+  "name": "helltext",
+  "displayName": "HellText",
+  "description": "Colours, mistakes as you type and formatting for HellText recipes.",
+  "version": "0.1.0",
+  "publisher": "aurel",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "helltext",
+        "aliases": [
+          "HellText"
+        ],
+        "extensions": [
+          ".hell"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "helltext",
+        "scopeName": "source.helltext",
+        "path": "./syntaxes/helltext.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "HellText",
+      "properties": {
+        "helltext.aurelFields": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn when a recipe leaves out a field Aurel needs, or gives it the wrong kind of value."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[helltext]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js && cp ../../packages/language-server/dist/server.js dist/server.js",
+    "typecheck": "tsc",
+    "package": "vsce package --no-dependencies --out dist/helltext.vsix"
+  },
+  "devDependencies": {
+    "@aurelwallet/helltext-language-server": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:",
+    "vscode-languageclient": "^12.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aurelwallet/helltext"
+  }
+}

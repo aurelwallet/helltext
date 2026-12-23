@@ -1,0 +1,16 @@
+id = "helltext"
+name = "HellText"
+version = "0.1.0"
+schema_version = 1
+authors = ["Aurel"]
+description = "Colours, mistakes as you type and formatting for HellText recipes."
+repository = "https://github.com/aurelwallet/helltext"
+
+[grammars.helltext]
+repository = "https://github.com/aurelwallet/helltext"
+rev = "688e027b4d3f642e5c602008fa51a081fa2cbcb4"
+path = "editors/tree-sitter-helltext"
+
+[language_servers.helltext]
+name = "HellText"
+languages = ["HellText"]

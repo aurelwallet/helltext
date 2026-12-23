@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+dist/
+coverage/
+target/
+editors/tree-sitter-helltext/src/
+editors/zed/grammars/
+packages/helltext/SPEC.md

@@ -1,0 +1,19 @@
+packages:
+  - packages/*
+  - editors/vscode
+  - editors/tree-sitter-helltext
+
+catalog:
+  "@types/node": ^26.6.12
+  "@vitest/coverage-v8": ^5.1.2
+  "fast-check": ^5.0.1
+  "typescript": ~6.0.3
+  "vitest": ^5.1.2
+  "zod": ^4.6.7
+
+allowBuilds:
+  esbuild: true
+  # Downloads the tree-sitter binary that builds the editor grammar.
+  tree-sitter-cli: true
+  # Only signs extensions for publishing; packaging works without it.
+  "@vscode/vsce-sign": false

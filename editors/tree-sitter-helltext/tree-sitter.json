@@ -1,0 +1,16 @@
+{
+  "grammars": [
+    {
+      "name": "helltext",
+      "camelcase": "HellText",
+      "scope": "source.helltext",
+      "path": ".",
+      "file-types": ["hell"]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "A tree-sitter grammar for HellText"
+  }
+}
