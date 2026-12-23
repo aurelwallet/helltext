@@ -8,7 +8,7 @@ repository = "https://github.com/aurelwallet/helltext"
 
 [grammars.helltext]
 repository = "https://github.com/aurelwallet/helltext"
-rev = "688e027b4d3f642e5c602008fa51a081fa2cbcb4"
+rev = "1be15334d39f62b10983f21e3d3aa8da37fdd0b882360991b8a6fd108f84c4af"
 path = "editors/tree-sitter-helltext"
 
 [language_servers.helltext]
