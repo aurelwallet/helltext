@@ -28,8 +28,7 @@
     "zod": "catalog:"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "bin": {
     "helltext-language-server": "./dist/server.js"
