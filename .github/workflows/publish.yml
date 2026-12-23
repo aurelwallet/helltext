@@ -30,9 +30,9 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      # Each package keeps its own version. Only versions not yet on npm are
-      # published, in dependency order.
-      - name: Publish new versions
+      # Each package keeps its own version. Versions not yet on npm are staged,
+      # in dependency order, and approved by hand with 2FA.
+      - name: Stage new versions
         run: |
           for dir in packages/helltext packages/plugin-kit packages/language-server; do
             name=$(node -p "require('./$dir/package.json').name")
@@ -43,5 +43,5 @@ jobs:
             fi
             rm -f "$dir"/*.tgz
             (cd "$dir" && pnpm pack)
-            npm publish "$dir"/*.tgz --access public
+            npm stage publish "./$(ls "$dir"/*.tgz)"
           done
