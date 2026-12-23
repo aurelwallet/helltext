@@ -1,6 +1,6 @@
 {
   "name": "@aurelwallet/helltext",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "HellText, a small language for reading messages: the compiler, the formatter and the engine.",
   "license": "MIT",
   "repository": {
