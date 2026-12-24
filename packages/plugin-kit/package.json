@@ -1,6 +1,6 @@
 {
   "name": "@aurelwallet/plugin-kit",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "What an Aurel plugin is and how Aurel reads messages with one: the manifest, the contract and the reader.",
   "license": "MIT",
   "repository": {

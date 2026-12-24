@@ -3,17 +3,8 @@ import type { CompiledFile } from "@aurelwallet/helltext";
 import type { PluginManifest } from "./manifest";
 import { abilityOfRecipe } from "./read";
 
-// What publishing a plugin version checks and signs. The publish script, the server and the phone
-// all use these, so they agree byte for byte.
-
-// The public halves of the keys that sign published versions
-// (AUREL_PLUGIN_SIGNING_KEY on each server): raw Ed25519, base64. The dev
-// app runs only what the local server signed, the release app only what
-// the live one did, so a dev key can't sign for real users.
-export const PLUGIN_PUBLIC_KEYS = {
-  dev: "CwerPOvyXXyHtDMibcmbs5qmcrup9hNLAkVH71UkXO0=",
-  prod: "+KU0wKsQuFC5Z/nam7tOX5kikOfLIsHZ00YzqWGMZaE=",
-} as const;
+// What publishing a plugin version checks. The publish script, the server
+// and the phone all use these, so they agree.
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 
@@ -62,26 +53,4 @@ export function checkRecipes(
     }
   }
   return problems;
-}
-
-// JSON with object keys sorted, so the same value always gives the same
-// text.
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value)
-      .filter(([, entry]) => entry !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-// The text a version's sha256 is taken of: its manifest and compiled
-// recipes. The signature is Ed25519 over that sha256, as lowercase hex.
-export function pluginDigest(
-  manifest: PluginManifest,
-  compiled: CompiledFile,
-): string {
-  return canonicalJson({ compiled, manifest });
 }
