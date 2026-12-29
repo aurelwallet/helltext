@@ -30,6 +30,7 @@ const base = {
 
 const email = {
   ...base,
+  kind: "server",
   capabilities: ["email"],
   sources: [
     { kind: "email", value: "alerts@northbridge.example" },
@@ -48,14 +49,23 @@ describe("email plugins", () => {
     const parsed = manifestSchema.parse(email);
     expect(isServerPlugin(parsed)).toBe(true);
     expect(parsed.hints).toBe(email.hints);
-    expect(
-      isServerPlugin(manifestSchema.parse({ ...base, capabilities: ["sms"] })),
-    ).toBe(false);
+  });
+
+  it("say so with kind, and a plugin without one is local", () => {
+    const local = manifestSchema.parse({ ...base, capabilities: ["sms"] });
+    expect(local.kind).toBe("local");
+    expect(isServerPlugin(local)).toBe(false);
+    expect(issues({ ...email, kind: undefined })).toContain(
+      "email is for server plugins: set kind to server",
+    );
+    expect(issues({ ...email, kind: "cloud" })).toEqual([
+      "must be local or server",
+    ]);
   });
 
   it("can't mix with local capabilities or senders", () => {
     expect(issues({ ...email, capabilities: ["email", "sms"] })).toEqual([
-      "can't mix email with sms or notifications: a plugin runs on the server or on the phone",
+      "sms is for local plugins: a server plugin can read email",
     ]);
     expect(
       issues({ ...email, sources: [{ kind: "name", value: "MPESA" }] }),

@@ -17,15 +17,21 @@ import { currencyCode } from "./lists/validators";
 // with AI instead of recipes. Webhooks and APIs come later.
 export const PLUGIN_CAPABILITIES = ["sms", "notifications", "email"] as const;
 export type PluginCapability = (typeof PLUGIN_CAPABILITIES)[number];
-export const LOCAL_CAPABILITIES = ["sms", "notifications"] as const;
-export const SERVER_CAPABILITIES = ["email"] as const;
 
-export function isServerPlugin(manifest: {
-  capabilities: readonly PluginCapability[];
-}): boolean {
-  return manifest.capabilities.some((capability) =>
-    (SERVER_CAPABILITIES as readonly PluginCapability[]).includes(capability),
-  );
+// Where a plugin runs, said in its manifest. Each kind has its own
+// capabilities. Left out, a plugin is local, as every plugin was before.
+export const PLUGIN_KINDS = ["local", "server"] as const;
+export type PluginKind = (typeof PLUGIN_KINDS)[number];
+export const KIND_CAPABILITIES: Record<
+  PluginKind,
+  readonly PluginCapability[]
+> = {
+  local: ["sms", "notifications"],
+  server: ["email"],
+};
+
+export function isServerPlugin(manifest: { kind: PluginKind }): boolean {
+  return manifest.kind === "server";
 }
 
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -194,6 +200,7 @@ export const manifestSchema = z
       PALETTE,
       `must be one of the app's palette colors: ${PALETTE.join(", ")}`,
     ),
+    kind: z.enum(PLUGIN_KINDS, "must be local or server").default("local"),
     capabilities: z.array(z.enum(PLUGIN_CAPABILITIES)).min(1),
     // The senders (SMS) or apps (notifications) it reads; the user can
     // add and remove some in setup.
@@ -302,17 +309,16 @@ export const manifestSchema = z
     });
 
     const server = isServerPlugin(manifest);
-    if (
-      server &&
-      manifest.capabilities.some((capability) =>
-        (LOCAL_CAPABILITIES as readonly string[]).includes(capability),
-      )
-    ) {
-      issue(
-        ["capabilities"],
-        "can't mix email with sms or notifications: a plugin runs on the server or on the phone",
-      );
-    }
+    manifest.capabilities.forEach((capability, index) => {
+      if (!KIND_CAPABILITIES[manifest.kind].includes(capability)) {
+        issue(
+          ["capabilities", index],
+          server
+            ? `${capability} is for local plugins: a server plugin can read email`
+            : `${capability} is for server plugins: set kind to server`,
+        );
+      }
+    });
     if (!server && manifest.hints !== undefined) {
       issue(["hints"], "is only for email plugins");
     }
