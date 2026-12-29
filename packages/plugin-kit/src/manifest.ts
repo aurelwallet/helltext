@@ -9,13 +9,30 @@ import { currencyCode } from "./lists/validators";
 // version; this schema checks it everywhere, so the publish script, the server
 // and the phone agree on what a plugin can say.
 
-// Local plugins: they run on the device and read its messages, Android
-// only (iOS gives apps no SMS or notifications). `sms` reads the messages
+// Local plugins run on the device and read its messages, Android only
+// (iOS gives apps no SMS or notifications). `sms` reads the messages
 // themselves, past ones too; `notifications` reads them as their
-// notifications arrive, without the SMS permission. Server plugins, for APIs
-// and webhooks, are planned.
-export const PLUGIN_CAPABILITIES = ["sms", "notifications"] as const;
+// notifications arrive, without the SMS permission. Server plugins run on
+// Aurel's server, for every phone: `email` reads the emails a user forwards,
+// with AI instead of recipes. Webhooks and APIs come later.
+export const PLUGIN_CAPABILITIES = ["sms", "notifications", "email"] as const;
 export type PluginCapability = (typeof PLUGIN_CAPABILITIES)[number];
+
+// Where a plugin runs, said in its manifest. Each kind has its own
+// capabilities. Left out, a plugin is local, as every plugin was before.
+export const PLUGIN_KINDS = ["local", "server"] as const;
+export type PluginKind = (typeof PLUGIN_KINDS)[number];
+export const KIND_CAPABILITIES: Record<
+  PluginKind,
+  readonly PluginCapability[]
+> = {
+  local: ["sms", "notifications"],
+  server: ["email"],
+};
+
+export function isServerPlugin(manifest: { kind: PluginKind }): boolean {
+  return manifest.kind === "server";
+}
 
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -25,6 +42,10 @@ const SENDER_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._&-]{0,19}$/u;
 const SENDER_NUMBER = /^\+[1-9]\d{6,14}$/;
 // An Android app, for notifications, like com.safaricom.mpesa.
 const APP = /^[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+$/;
+// An email domain, like bank.example or alerts.bank.example.
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+// An email address, like alerts@bank.example.
+const ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(.+)$/;
 
 export const versionSchema = z
   .string()
@@ -138,6 +159,25 @@ export const pluginSourceSchema = z.discriminatedUnion("kind", [
       .max(150)
       .regex(APP, "must be an app like com.example.app"),
   }),
+  // An email plugin's sender: one address, or every address at a domain
+  // and its subdomains.
+  z.strictObject({
+    kind: z.literal("email"),
+    value: z
+      .string()
+      .max(254)
+      .refine(
+        (value) => DOMAIN.test(ADDRESS.exec(value)?.[1] ?? ""),
+        "must be an address like alerts@bank.example, in lowercase",
+      ),
+  }),
+  z.strictObject({
+    kind: z.literal("domain"),
+    value: z
+      .string()
+      .max(253)
+      .regex(DOMAIN, "must be a domain like bank.example, in lowercase"),
+  }),
 ]);
 export type PluginSource = z.infer<typeof pluginSourceSchema>;
 
@@ -160,12 +200,16 @@ export const manifestSchema = z
       PALETTE,
       `must be one of the app's palette colors: ${PALETTE.join(", ")}`,
     ),
+    kind: z.enum(PLUGIN_KINDS, "must be local or server").default("local"),
     capabilities: z.array(z.enum(PLUGIN_CAPABILITIES)).min(1),
     // The senders (SMS) or apps (notifications) it reads; the user can
     // add and remove some in setup.
     sources: z.array(pluginSourceSchema).default([]),
     // The currency its amounts are in, when the source always uses one.
     currency: currencyCode.optional(),
+    // An email plugin's notes for the AI that reads its emails, like which
+    // line holds the card's last digits.
+    hints: text(2000).optional(),
     abilities: z.array(pluginAbilitySchema).min(1, "needs an ability"),
     // What it supports, in a few plain lines for the plugin page, apart
     // from the abilities that tie recipes to how money moves.
@@ -264,8 +308,34 @@ export const manifestSchema = z
       }
     });
 
+    const server = isServerPlugin(manifest);
+    manifest.capabilities.forEach((capability, index) => {
+      if (!KIND_CAPABILITIES[manifest.kind].includes(capability)) {
+        issue(
+          ["capabilities", index],
+          server
+            ? `${capability} is for local plugins: a server plugin can read email`
+            : `${capability} is for server plugins: set kind to server`,
+        );
+      }
+    });
+    if (!server && manifest.hints !== undefined) {
+      issue(["hints"], "is only for email plugins");
+    }
+
     manifest.sources.forEach((source, index) => {
-      if (
+      const email = source.kind === "email" || source.kind === "domain";
+      if (email && !manifest.capabilities.includes("email")) {
+        issue(
+          ["sources", index],
+          "is an email sender, but the plugin doesn't read email",
+        );
+      } else if (!email && server) {
+        issue(
+          ["sources", index],
+          "must be an email or a domain: the plugin reads email",
+        );
+      } else if (
         source.kind === "app" &&
         !manifest.capabilities.includes("notifications")
       ) {
@@ -295,6 +365,13 @@ function digits(text: string): string {
 export function matchesSource(source: PluginSource, sender: string): boolean {
   const value = sender.trim();
   if (source.kind === "app") return value === source.value;
+  if (source.kind === "email" || source.kind === "domain") {
+    const address = emailAddress(value);
+    if (!address) return false;
+    if (source.kind === "email") return address === source.value;
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    return domain === source.value || domain.endsWith(`.${source.value}`);
+  }
   if (source.kind === "name") {
     // toLowerCase is the same in every locale; toLocaleLowerCase is much
     // slower on phones (Hermes), and this runs for every message.
@@ -315,6 +392,15 @@ export function matchesSource(source: PluginSource, sender: string): boolean {
     );
   }
   return value.startsWith("00") && got.slice(2) === wanted;
+}
+
+// The address in an email's From, like "PayPal <service@paypal.com>", in
+// lowercase. Null when it has none.
+export function emailAddress(from: string): string | null {
+  const angled = /<([^<>\s]+)>\s*$/.exec(from)?.[1];
+  const address = (angled ?? from).trim().toLowerCase();
+  const match = ADDRESS.exec(address);
+  return match && DOMAIN.test(match[1]!) ? address : null;
 }
 
 export function fromSources(sources: PluginSource[], sender: string): boolean {
