@@ -1,6 +1,6 @@
 import type { CompiledFile } from "@aurelwallet/helltext";
 
-import type { PluginManifest } from "./manifest";
+import { isServerPlugin, type PluginManifest } from "./manifest";
 import { abilityOfRecipe } from "./read";
 
 // What publishing a plugin version checks. The publish script, the server
@@ -22,10 +22,16 @@ export function compareVersions(a: string, b: string): number {
 // Why a plugin's recipes don't fit its manifest, if they don't: each
 // ability needs a recipe, each recipe is `<ability>_v<N>` for one of its
 // abilities, and none is `coming`, since a plugin lists only what it reads.
+// An email plugin has none: AI reads its emails.
 export function checkRecipes(
   manifest: PluginManifest,
   compiled: CompiledFile,
 ): string[] {
+  if (isServerPlugin(manifest)) {
+    return compiled.recipes.length === 0
+      ? []
+      : ["an email plugin has no recipes: AI reads its emails"];
+  }
   const problems: string[] = [];
   const abilities = new Set(manifest.abilities.map((a) => a.id));
   const covered = new Set(compiled.recipes.map((r) => abilityOfRecipe(r.name)));
