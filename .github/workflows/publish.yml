@@ -1,8 +1,10 @@
 name: Release to npm
 
+# A tag names one package and its version, like plugin-kit@2.1.0, and
+# stages just that one. Run by hand, it stages every version not yet on npm.
 on:
   push:
-    tags: ["v*"]
+    tags: ["helltext@*", "plugin-kit@*", "language-server@*"]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +22,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the tag
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          dir="packages/${TAG%@*}"
+          version=$(node -p "require('./$dir/package.json').version")
+          if [ "$version" != "${TAG#*@}" ]; then
+            echo "$TAG doesn't match $dir/package.json, which is $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$TAG isn't on main"
+            exit 1
+          fi
+          echo "PACKAGES=$dir" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -34,7 +54,7 @@ jobs:
       # in dependency order, and approved by hand with 2FA.
       - name: Stage each new version
         run: |
-          for dir in packages/helltext packages/plugin-kit packages/language-server; do
+          for dir in ${PACKAGES:-packages/helltext packages/plugin-kit packages/language-server}; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
             if npm view "$name@$version" version >/dev/null 2>&1; then
