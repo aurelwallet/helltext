@@ -5,6 +5,15 @@ texts, card alerts, receipts. A recipe says what a message looks like, and
 HellText reads the amount, the date, the payee and anything else out of it.
 Aurel's plugins are written in it.
 
+- **Easy to write and read.** A recipe reads top to bottom like the
+  message it describes, with no regular expressions needed.
+- **Built in for money messages.** Matchers read amounts with their
+  currency marks, dates day first or month first, 12 and 24 hour times
+  and reference codes. Functions like `name`, `datetime`, `replace` and
+  `coalesce` tidy what a recipe found.
+- **Compiles to JSON.** Compile a recipe file once, then store it, send it
+  and read messages with it anywhere.
+
 Learn the language at [aurelwallet.com/docs](https://aurelwallet.com/docs),
 and try recipes in the [plugin playground](https://aurelwallet.com/playground).
 
@@ -38,6 +47,9 @@ recipe card_payment
 
 Given "Card ending 4821 was used for $12.50 at CORNER CAFE on 12/03/2026.",
 it reads a debit of 12.50 USD to Corner Cafe on 3 December 2026.
+
+Loading a compiled file checks it first, so a broken or altered file can't
+make the engine misbehave.
 
 ## What's here
 
