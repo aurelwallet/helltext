@@ -5,8 +5,51 @@ texts, card alerts, receipts. A recipe says what a message looks like, and
 HellText reads the amount, the date, the payee and anything else out of it.
 Aurel's plugins are written in it.
 
+- **Easy to write and read.** A recipe reads top to bottom like the
+  message it describes, with no regular expressions needed.
+- **Built in for money messages.** Matchers read amounts with their
+  currency marks, dates day first or month first, 12 and 24 hour times
+  and reference codes. Functions like `name`, `datetime`, `replace` and
+  `coalesce` tidy what a recipe found.
+- **Compiles to JSON.** Compile a recipe file once, then store it, send it
+  and read messages with it anywhere.
+
 Learn the language at [aurelwallet.com/docs](https://aurelwallet.com/docs),
 and try recipes in the [plugin playground](https://aurelwallet.com/playground).
+
+## A recipe
+
+This recipe reads a card alert:
+
+```hell
+language 2
+
+defaults
+  currency "USD"
+  dates month-first
+
+recipe card_payment
+  when starts with "Card ending" and contains "was used for"
+  expect "Card ending"
+  skip word
+  expect "was used for"
+  capture amount = money
+  expect "at"
+  capture shop = text until " on "
+  expect "on"
+  capture day = date
+  output
+    type = "debit"
+    amount = amount
+    occurredAt = day
+    payee = name(shop)
+```
+
+Given "Card ending 4821 was used for $12.50 at CORNER CAFE on 12/03/2026.",
+it reads a debit of 12.50 USD to Corner Cafe on 3 December 2026.
+
+Loading a compiled file checks it first, so a broken or altered file can't
+make the engine misbehave.
 
 ## What's here
 
@@ -19,6 +62,18 @@ and try recipes in the [plugin playground](https://aurelwallet.com/playground).
 | `editors/zed`                  | The Zed extension.                                                                                                                             |
 | `editors/vscode`               | The VS Code extension.                                                                                                                         |
 
+## Editors
+
+To install an extension from this repository:
+
+- **Zed:** choose Install Dev Extension in Zed and pick `editors/zed`. Zed
+  gets the language server from npm.
+- **VS Code:** run `pnpm build`, then `pnpm --filter helltext package`, and
+  install `editors/vscode/dist/helltext.vsix` with Install from VSIX.
+
+Any other editor can run `helltext-language-server` from
+`@aurelwallet/helltext-language-server`.
+
 ## Working on it
 
 You need Node 26 and pnpm. The Zed extension also needs Rust, through
@@ -29,6 +84,26 @@ pnpm install
 pnpm build
 pnpm test
 ```
+
+## Releasing
+
+Each package has its own version. To release one, raise its version in its
+`package.json`, merge that to `main`, then push a tag with the package's
+folder name and version:
+
+```sh
+git tag plugin-kit@2.1.0
+git push origin plugin-kit@2.1.0
+```
+
+The tag must be on `main` and match the version. The build is tested,
+then staged on npm, and a maintainer approves it there.
+
+## Contributing
+
+Issues and pull requests are welcome. A change to the language goes in
+`SPEC.md` with the code. The worked examples in section 20 of the spec run
+as tests. Run `pnpm format` before you push.
 
 ## Licence
 
