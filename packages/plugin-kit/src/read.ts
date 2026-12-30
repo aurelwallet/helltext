@@ -10,7 +10,7 @@ import { candidateSchema, type Candidate } from "./candidate";
 import type { PluginManifest } from "./manifest";
 
 // Reading a message with a plugin's recipes (packages/helltext/SPEC.md), the
-// same way on the phone, the server and in the pack script.
+// same way Aurel's app and server read them.
 
 export type ReadMessage =
   // One of its kinds of message, read into a candidate; other output

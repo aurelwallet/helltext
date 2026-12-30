@@ -4,10 +4,8 @@ import { ACCOUNT_TYPES, PAYMENT_TYPES } from "./lists/kinds";
 import { PALETTE } from "./lists/palette";
 import { currencyCode } from "./lists/validators";
 
-// What a plugin is. A plugin's manifest lives in the
-// repo as plugins/<id>/plugin.json and in the database with each published
-// version; this schema checks it everywhere, so the publish script, the server
-// and the phone agree on what a plugin can say.
+// What a plugin is: its manifest, plugin.json in the plugin's folder. Aurel's
+// server and app check a manifest with this same schema.
 
 // Local plugins run on the device and read its messages, Android only
 // (iOS gives apps no SMS or notifications). `sms` reads the messages

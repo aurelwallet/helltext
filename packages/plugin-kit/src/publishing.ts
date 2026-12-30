@@ -3,8 +3,8 @@ import type { CompiledFile } from "@aurelwallet/helltext";
 import { isServerPlugin, type PluginManifest } from "./manifest";
 import { abilityOfRecipe } from "./read";
 
-// What publishing a plugin version checks. The publish script, the server
-// and the phone all use these, so they agree.
+// What publishing a plugin version checks. Aurel's server and app check
+// with these same functions.
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 

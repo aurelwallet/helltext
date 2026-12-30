@@ -1,5 +1,5 @@
-// Every kind of account. core's account_type enum is built from this list, so
-// adding one needs a migration there.
+// Every kind of account. Aurel stores accounts with exactly these, so a new
+// one also needs a release of Aurel.
 export const ACCOUNT_TYPES = [
   "general",
   "cash",
@@ -20,7 +20,7 @@ export const ACCOUNT_TYPES = [
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-// core's enums are built from these lists too.
+// Aurel stores exactly these lists too.
 
 // Money out or in. The amount is always positive.
 export const TRANSACTION_TYPES = ["debit", "credit"] as const;
