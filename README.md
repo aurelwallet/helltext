@@ -8,6 +8,37 @@ Aurel's plugins are written in it.
 Learn the language at [aurelwallet.com/docs](https://aurelwallet.com/docs),
 and try recipes in the [plugin playground](https://aurelwallet.com/playground).
 
+## A recipe
+
+This recipe reads a card alert:
+
+```hell
+language 2
+
+defaults
+  currency "USD"
+  dates month-first
+
+recipe card_payment
+  when starts with "Card ending" and contains "was used for"
+  expect "Card ending"
+  skip word
+  expect "was used for"
+  capture amount = money
+  expect "at"
+  capture shop = text until " on "
+  expect "on"
+  capture day = date
+  output
+    type = "debit"
+    amount = amount
+    occurredAt = day
+    payee = name(shop)
+```
+
+Given "Card ending 4821 was used for $12.50 at CORNER CAFE on 12/03/2026.",
+it reads a debit of 12.50 USD to Corner Cafe on 3 December 2026.
+
 ## What's here
 
 | Folder                         | What it is                                                                                                                                     |
@@ -19,6 +50,18 @@ and try recipes in the [plugin playground](https://aurelwallet.com/playground).
 | `editors/zed`                  | The Zed extension.                                                                                                                             |
 | `editors/vscode`               | The VS Code extension.                                                                                                                         |
 
+## Editors
+
+To install an extension from this repository:
+
+- **Zed:** choose Install Dev Extension in Zed and pick `editors/zed`. Zed
+  gets the language server from npm.
+- **VS Code:** run `pnpm build`, then `pnpm --filter helltext package`, and
+  install `editors/vscode/dist/helltext.vsix` with Install from VSIX.
+
+Any other editor can run `helltext-language-server` from
+`@aurelwallet/helltext-language-server`.
+
 ## Working on it
 
 You need Node 26 and pnpm. The Zed extension also needs Rust, through
@@ -29,6 +72,26 @@ pnpm install
 pnpm build
 pnpm test
 ```
+
+## Releasing
+
+Each package has its own version. To release one, raise its version in its
+`package.json`, merge that to `main`, then push a tag with the package's
+folder name and version:
+
+```sh
+git tag plugin-kit@2.1.0
+git push origin plugin-kit@2.1.0
+```
+
+The tag must be on `main` and match the version. The build is tested,
+then staged on npm, and a maintainer approves it there.
+
+## Contributing
+
+Issues and pull requests are welcome. A change to the language goes in
+`SPEC.md` with the code. The worked examples in section 20 of the spec run
+as tests. Run `pnpm format` before you push.
 
 ## Licence
 
