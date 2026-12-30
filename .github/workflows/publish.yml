@@ -12,7 +12,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: publish
+  # One group per tag, so tags pushed together each get their run.
+  group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
