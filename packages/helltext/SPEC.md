@@ -410,7 +410,10 @@ that skip one), and moves the cursor past the match.
 matches, and moves the cursor past the match. Patterns may match at any
 position, not only word starts. With `within N words`, only the next `N`
 words are searched. With alternatives, the earliest position wins; at the
-same position, the one listed first. Fails if nothing matches.
+same position, the one listed first. Fails if nothing matches. For `number`
+and `money` with `signed`, a `-`, `+` or `(` right before a word start is
+tried first, so `-$125.00` keeps its sign. The same holds wherever a
+matcher is looked for at word starts (`text until`, `contains`).
 
 ### 11.3 capture
 

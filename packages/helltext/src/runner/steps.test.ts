@@ -174,6 +174,35 @@ describe("capture (11.3)", () => {
     ).toEqual({ n: "Ann Mary" });
   });
 
+  it("keeps the sign of a signed amount it reads up to", () => {
+    const lines = [
+      "capture a = text until money(signed)",
+      "capture b = money(signed)",
+      ...out("a", "b"),
+    ];
+    for (const amount of ["-$125.00", "(125.00)", "($125.00)"]) {
+      expect(
+        output(lines, `Your balance is ${amount} today`, {
+          defaults: ['currency "USD"'],
+        }),
+      ).toEqual({
+        a: "Your balance is",
+        b: { amount: -12500, currency: "USD" },
+      });
+    }
+    expect(
+      output(
+        ["capture a = text until number(signed)", ...out("a")],
+        "Change -5 points",
+      ),
+    ).toEqual({ a: "Change" });
+    expect(
+      output(["capture a = text until money", ...out("a")], "Balance -$5.00", {
+        defaults: ['currency "USD"'],
+      }),
+    ).toEqual({ a: "Balance -" });
+  });
+
   it("fails when the text would be empty or the end isn't found", () => {
     expect(failure(['capture n = text until "on"'], "on time")).toBe(
       'r, line 3: expected text before "on", found "on time"',
