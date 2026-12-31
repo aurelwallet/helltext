@@ -167,6 +167,8 @@ describe("money (12.4)", () => {
   it("reads marks with a dot, and not inside words", () => {
     expect(moneyOf("money", "Rs. 500")).toBe("50000 INR");
     expect(moneyOf("money", "Rs.500")).toBe("50000 INR");
+    expect(read("money", "$.50", { defaults: ['currency "USD"'] })).toBeNull();
+    expect(read("money", "€.99")).toBeNull();
     expect(read("money", "Rsx 500")).toBeNull();
     expect(read("money", "5 KESX")).toBeNull();
     expect(

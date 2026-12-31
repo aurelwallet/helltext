@@ -107,7 +107,8 @@ export function matchNumber(
   };
 }
 
-// A currency mark at `pos`: a code, or a symbol optionally followed by ".".
+// A currency mark at `pos`: a code, or a symbol, followed by "." if it
+// ends in a letter.
 function markAt(
   ctx: MatchContext,
   pos: number,
@@ -118,11 +119,11 @@ function markAt(
     if (only && !only.includes(mark.folded)) continue;
     let end = foldedAt(ctx.text, pos, mark.folded);
     if (end === null) continue;
+    const word = /\p{L}$/u.test(mark.folded);
     // A mark that ends in a letter can't run on into a word: "KESX".
-    if (/\p{L}$/u.test(mark.folded) && isLetter(charAt(ctx.text, end))) {
-      continue;
-    }
-    if (!mark.isCode && ctx.text[end] === ".") end++;
+    if (word && isLetter(charAt(ctx.text, end))) continue;
+    // Only a word is shortened with a dot ("Rs."), so "$.50" is never 50.
+    if (word && !mark.isCode && ctx.text[end] === ".") end++;
     return { end, mark };
   }
   return null;

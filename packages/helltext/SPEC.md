@@ -532,7 +532,8 @@ after it, with or without a space between:
 - a currency code from the host's table (`USD`, `EUR`, `KES`),
   case-insensitive, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
-  optionally followed by `.` (`Rs.`), compared case-insensitively.
+  compared case-insensitively. A mark that ends in a letter may be
+  followed by `.` (`Rs.`). A symbol may not, so `$.50` doesn't match.
 
 The longest mark wins (`US$` over `$`). A mark that ends in a letter can't
 run on into a word: `5 KESX` has no mark.
