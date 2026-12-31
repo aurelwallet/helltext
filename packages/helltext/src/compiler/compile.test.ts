@@ -1365,6 +1365,48 @@ describe("limits (17)", () => {
     ]);
   });
 
+  it("counts defines that use each other many times quickly", () => {
+    const chain = (n: number) => [
+      "language 1",
+      "define d0",
+      "  let v = 1",
+      ...Array.from({ length: n }, (_, i) => [
+        `define d${i + 1}`,
+        `  use d${i}`,
+        `  use d${i}`,
+      ]).flat(),
+      "recipe r",
+      `  use d${n}`,
+    ];
+    const started = Date.now();
+    const lines = chain(40);
+    expect(errors(...lines)).toEqual([
+      `${lines.length - 1}:1 recipe r has ${3 * 2 ** 40 - 1} steps; the limit is 200`,
+    ]);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("finds optional nested too deep through a define used many times", () => {
+    const lines = [
+      "language 1",
+      "define d0",
+      "  optional",
+      "    optional",
+      "      optional",
+      "        expect end",
+      "define d1",
+      "  use d0",
+      "  use d0",
+      "recipe r",
+      "  optional",
+      "    optional",
+      "      use d1",
+    ];
+    expect(errors(...lines)).toEqual([
+      "5:1 optional and either nest at most 4 levels deep (recipe r)",
+    ]);
+  });
+
   it("allows optional and either 4 levels deep, through defines", () => {
     const nest = (depth: number, indent = 1) =>
       Array.from(

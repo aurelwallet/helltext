@@ -33,6 +33,13 @@ export type CompileResult =
 
 type Read = { name: string; line: number; column: number };
 
+type Summary = {
+  count: number;
+  levels: number;
+  sets: Set<string>;
+  reads: Set<Read>;
+};
+
 export const STEPS = [
   "expect",
   "find",
@@ -79,6 +86,7 @@ class Compiler {
   readonly errors: CompileError[] = [];
   // What each step, field and recipe reads, and where `use` names a define.
   readonly reads = new Map<object, Read[]>();
+  readonly summaries = new Map<string, Summary>();
   readonly useColumns = new Map<Step, number>();
   readonly stackAt = new Map<StackLine, { line: number; column: number }>();
   version = LANGUAGE_VERSION;
@@ -788,37 +796,90 @@ class Compiler {
     for (const recipe of file.recipes) this.checkRecipe(recipe, defines);
   }
 
-  checkRecipe(recipe: Recipe, defines: Map<string, Step[]>): void {
-    const sets = new Set<string>();
-    const reads: Read[] = [];
-    let count = 0;
-    let deepest = null as Step | null;
-
+  // What a run of steps sets and reads, and how many steps and levels it
+  // takes. A define's is worked out once, so defines that use each other
+  // many times stay quick.
+  summarize(steps: Step[], defines: Map<string, Step[]>): Summary {
+    const summary: Summary = {
+      count: 0,
+      levels: 0,
+      sets: new Set(),
+      reads: new Set(),
+    };
     const walk = (steps: Step[], depth: number): void => {
       for (const step of steps) {
-        count++;
-        reads.push(...(this.reads.get(step) ?? []));
+        summary.count++;
+        for (const read of this.reads.get(step) ?? []) summary.reads.add(read);
         switch (step.op) {
           case "capture":
-            if ("name" in step) sets.add(step.name);
-            else step.groups.forEach((g) => sets.add(g));
+            if ("name" in step) summary.sets.add(step.name);
+            else step.groups.forEach((g) => summary.sets.add(g));
             break;
           case "let":
-            sets.add(step.name);
+            summary.sets.add(step.name);
             break;
-          case "use":
-            walk(defines.get(step.name)!, depth);
+          case "use": {
+            const inner = this.summaryOf(step.name, defines);
+            summary.count += inner.count;
+            summary.levels = Math.max(summary.levels, depth + inner.levels);
+            for (const set of inner.sets) summary.sets.add(set);
+            for (const read of inner.reads) summary.reads.add(read);
             break;
+          }
           case "optional":
           case "either":
-            if (depth + 1 > LIMITS.nesting && !deepest) deepest = step;
+            summary.levels = Math.max(summary.levels, depth + 1);
             if (step.op === "optional") walk(step.steps, depth + 1);
             else step.branches.forEach((b) => walk(b, depth + 1));
             break;
         }
       }
     };
-    walk(recipe.steps, 0);
+    walk(steps, 0);
+    return summary;
+  }
+
+  summaryOf(name: string, defines: Map<string, Step[]>): Summary {
+    let found = this.summaries.get(name);
+    if (!found) {
+      found = this.summarize(defines.get(name)!, defines);
+      this.summaries.set(name, found);
+    }
+    return found;
+  }
+
+  // The first optional or either nested past the limit.
+  tooDeep(
+    steps: Step[],
+    defines: Map<string, Step[]>,
+    depth: number,
+  ): Step | null {
+    for (const step of steps) {
+      if (step.op === "use") {
+        const inner = this.summaryOf(step.name, defines);
+        if (depth + inner.levels > LIMITS.nesting) {
+          return this.tooDeep(defines.get(step.name)!, defines, depth);
+        }
+      } else if (step.op === "optional" || step.op === "either") {
+        if (depth + 1 > LIMITS.nesting) return step;
+        const branches = step.op === "optional" ? [step.steps] : step.branches;
+        for (const branch of branches) {
+          const found = this.tooDeep(branch, defines, depth + 1);
+          if (found) return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  checkRecipe(recipe: Recipe, defines: Map<string, Step[]>): void {
+    const summary = this.summarize(recipe.steps, defines);
+    const { count, sets } = summary;
+    const reads = [...summary.reads];
+    const deepest =
+      summary.levels > LIMITS.nesting
+        ? this.tooDeep(recipe.steps, defines, 0)
+        : null;
     for (const field of Object.values(recipe.output)) {
       reads.push(...(this.reads.get(field) ?? []));
     }

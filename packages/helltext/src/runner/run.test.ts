@@ -300,6 +300,31 @@ describe("contracts (15)", () => {
     });
   });
 
+  it("checks ahead quickly through defines that use each other many times", () => {
+    const source = file(
+      "define d0",
+      "  capture m = money",
+      "define d1",
+      "  use d0",
+      "  use d0",
+      "recipe r",
+      "  use d1",
+      "  output",
+      "    amount = m",
+    );
+    for (let i = 2; i <= 40; i++) {
+      const use = { line: 1, op: "use" as const, name: `d${i - 1}` };
+      source.defines[`d${i}`] = [use, use];
+    }
+    source.recipes[0].steps = [{ line: 1, op: "use", name: "d40" }];
+    const started = Date.now();
+    expect(checkAhead(source, AUREL)).toEqual([
+      { recipe: "r", field: "type", needs: "text", found: null },
+      { recipe: "r", field: "occurredAt", needs: "datetime", found: null },
+    ]);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it("works out what +, - and * give when checking ahead", () => {
     const source = file(
       "recipe r",
