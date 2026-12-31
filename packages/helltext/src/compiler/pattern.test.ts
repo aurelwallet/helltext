@@ -166,6 +166,47 @@ describe("pattern safety (12.9)", () => {
     expect(refused("(a{|b)+")).toBeNull();
   });
 
+  it("reads Unicode properties quickly", () => {
+    const names = [
+      "L",
+      "Lu",
+      "Ll",
+      "Lt",
+      "Lm",
+      "Lo",
+      "M",
+      "Mn",
+      "Mc",
+      "N",
+      "Nd",
+      "Nl",
+      "No",
+      "P",
+      "Pd",
+      "Ps",
+      "S",
+      "Sm",
+      "Sc",
+      "Z",
+    ];
+    const started = Date.now();
+    for (const name of names) expect(refused(`\\p{${name}}+`, "u")).toBeNull();
+    expect(Date.now() - started).toBeLessThan(400);
+    expect(refused("(\\p{Lu}|\\p{Ll})+", "u")).toBeNull();
+    expect(refused("(\\p{Lu}|[A-Z])+", "u")).toBe(
+      "overlapping alternatives at `(\\p{Lu}|[A-Z])+`",
+    );
+  });
+
+  it("widens a negated class that holds what it can't read exactly", () => {
+    expect(refused("([^\\p{L}]|😀)+", "u")).toBe(
+      "overlapping alternatives at `([^\\p{L}]|😀)+`",
+    );
+    expect(refused("([^\\B]|x)+")).toBe(
+      "overlapping alternatives at `([^\\B]|x)+`",
+    );
+  });
+
   it("reports invalid patterns", () => {
     expect(refused("(a")).toBe("invalid pattern: Unterminated group");
     expect(refused("a**")).toBe("invalid pattern: Nothing to repeat");

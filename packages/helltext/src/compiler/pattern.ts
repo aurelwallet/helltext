@@ -108,23 +108,71 @@ const LINE_BREAKS: CharSet = [
 ];
 
 const propertyCache = new Map<string, CharSet>();
+const SURROGATES: [number, number] = [0xd800, 0xdfff];
+// The planes with characters other than private use. The rest are each
+// one kind of character but for their last two, so a test of one stands
+// for the plane.
+const ASSIGNED_PLANES = [0, 1, 2, 3, 14];
 
+const planeTexts = new Map<number, string>();
+
+// A plane's characters in order, from code point `plane * 0x10000`, with
+// the surrogates left out of plane 0.
+function planeText(plane: number): string {
+  const cached = planeTexts.get(plane);
+  if (cached) return cached;
+  const units = new Uint16Array(plane === 0 ? 0x10000 - 0x800 : 0x20000);
+  for (let i = 0, code = plane * 0x10000; i < units.length; code++) {
+    if (plane === 0) {
+      if (code < 0xd800 || code > 0xdfff) units[i++] = code;
+      continue;
+    }
+    const offset = code - 0x10000;
+    units[i++] = 0xd800 + (offset >> 10);
+    units[i++] = 0xdc00 + (offset & 0x3ff);
+  }
+  let text = "";
+  for (let i = 0; i < units.length; i += 8192) {
+    const chunk = units.subarray(i, i + 8192) as unknown as number[];
+    text += String.fromCharCode.apply(null, chunk);
+  }
+  planeTexts.set(plane, text);
+  return text;
+}
+
+// A Unicode property's characters, found with one search for runs of
+// them per plane rather than a test of each of 1.1 million.
 function propertySet(escape: string): CharSet {
   const cached = propertyCache.get(escape);
   if (cached) return cached;
-  const re = new RegExp(`^${escape}$`, "u");
   const set: CharSet = [];
-  let start = -1;
-  for (let code = 0; code <= MAX + 1; code++) {
-    const inside = code <= MAX && re.test(String.fromCodePoint(code));
-    if (inside && start === -1) start = code;
-    if (!inside && start !== -1) {
-      set.push([start, code - 1]);
-      start = -1;
+  const re = new RegExp(`(?:${escape})+`, "gu");
+  const one = (code: number) => {
+    re.lastIndex = 0;
+    return re.test(String.fromCodePoint(code));
+  };
+  if (one(0xd800) || one(0xdc00)) set.push(SURROGATES);
+  for (let plane = 0; plane <= 16; plane++) {
+    const base = plane * 0x10000;
+    if (!ASSIGNED_PLANES.includes(plane)) {
+      if (one(base + 0x1000)) set.push([base, base + 0xfffd]);
+      if (one(base + 0xfffe)) set.push([base + 0xfffe, base + 0xffff]);
+      continue;
+    }
+    const width = plane === 0 ? 1 : 2;
+    const point = (i: number) =>
+      plane === 0 && i >= 0xd800 ? i + 0x800 : base + i / width;
+    re.lastIndex = 0;
+    for (const run of planeText(plane).matchAll(re)) {
+      const from = point(run.index);
+      const to = point(run.index + run[0].length - width);
+      if (from < 0xd800 && to > 0xdfff) set.push([from, 0xd7ff], [0xe000, to]);
+      else set.push([from, to]);
     }
   }
-  propertyCache.set(escape, set);
-  return set;
+  const normalised = normaliseSet(set);
+  propertyCache.set(escape, normalised);
+  return normalised;
 }
 
 // Every case form of the characters, for the i flag.
@@ -146,6 +194,9 @@ function withCases(set: CharSet): CharSet {
 class Parser {
   at = 0;
   refused: string | null = null;
+  // Escapes in a class that name no character, so its complement must be
+  // widened again.
+  rough: CharSet = [];
   readonly unicode: boolean;
   readonly ignoreCase: boolean;
   readonly dotAll: boolean;
@@ -274,6 +325,7 @@ class Parser {
     this.at++;
     const negate = this.peek() === "^";
     if (negate) this.at++;
+    this.rough = [];
     const set: CharSet = [];
     while (this.at < this.source.length && this.peek() !== "]") {
       const from = this.classItem();
@@ -298,7 +350,10 @@ class Parser {
     this.at++;
     const chars = this.chars(set);
     if (!negate || chars.kind !== "chars") return chars;
-    return { kind: "chars", set: complement(chars.set) };
+    return {
+      kind: "chars",
+      set: normaliseSet([...complement(chars.set), ...this.rough]),
+    };
   }
 
   classItem(): CharSet {
@@ -308,7 +363,11 @@ class Parser {
       return char(0x08);
     }
     const node = this.escape();
-    return node.kind === "chars" ? node.set : ALL;
+    if (node.kind !== "chars") {
+      this.rough.push(...ALL);
+      return ALL;
+    }
+    return node.set;
   }
 
   escape(): Node {
