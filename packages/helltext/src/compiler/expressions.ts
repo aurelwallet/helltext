@@ -5,6 +5,7 @@ import {
   type FunctionName,
   type Literal,
 } from "../compiled";
+import { LIMITS } from "../limits";
 import { Cursor, describe, isName } from "./cursor";
 import { LineError } from "./lexer";
 import { CLOCKS, DATE_ORDERS, isCurrencyCode, isZone } from "./values";
@@ -12,6 +13,32 @@ import { CLOCKS, DATE_ORDERS, isCurrencyCode, isZone } from "./values";
 // SPEC.md section 13, with the grammar in section 8.
 
 const COMPARE: CompareOp[] = ["=", "!=", "<=", ">=", "<", ">"];
+
+const TOO_DEEP = `expressions nest at most ${LIMITS.expressionDepth} levels deep`;
+
+// Reads a part that nests one level further in.
+function nested<T>(c: Cursor, read: () => T): T {
+  if (c.nesting >= LIMITS.expressionDepth) c.fail(TOO_DEEP);
+  c.nesting++;
+  try {
+    return read();
+  } finally {
+    c.nesting--;
+  }
+}
+
+function children(e: Expr): Expr[] {
+  if ("args" in e) return e.args;
+  if ("left" in e) return [e.left, e.right];
+  if ("arg" in e) return [e.arg];
+  return [];
+}
+
+// Whether the tree is deeper than a compiled file may hold (section 17).
+function tooDeep(e: Expr, depth = 1): boolean {
+  if (depth > LIMITS.expressionDepth) return true;
+  return children(e).some((child) => tooDeep(child, depth + 1));
+}
 
 function isFunction(name: string): name is FunctionName {
   return Object.hasOwn(FUNCTIONS, name);
@@ -95,7 +122,7 @@ function call(c: Cursor, name: string, col: number): Expr {
   if (!c.isSymbol(")")) {
     do {
       cols.push(c.column());
-      args.push(expression(c));
+      args.push(nested(c, () => anyExpression(c)));
     } while (c.symbol(","));
   }
   c.expectSymbol(")");
@@ -122,7 +149,7 @@ function atom(c: Cursor): Expr {
   const value = literal(c);
   if (value !== undefined) return { value };
   if (c.symbol("(")) {
-    const inner = expression(c);
+    const inner = nested(c, () => anyExpression(c));
     c.expectSymbol(")");
     return inner;
   }
@@ -144,7 +171,7 @@ function atom(c: Cursor): Expr {
 
 function unary(c: Cursor): Expr {
   if (!c.symbol("-")) return atom(c);
-  const arg = unary(c);
+  const arg = nested(c, () => unary(c));
   if ("value" in arg && typeof arg.value === "number") {
     return { value: -arg.value };
   }
@@ -209,8 +236,15 @@ function and(c: Cursor): Expr {
   return left;
 }
 
-export function expression(c: Cursor): Expr {
+function anyExpression(c: Cursor): Expr {
   let left = and(c);
   while (c.word("or")) left = { op: "or", left, right: and(c) };
   return left;
+}
+
+export function expression(c: Cursor): Expr {
+  const column = c.column();
+  const e = anyExpression(c);
+  if (tooDeep(e)) throw new LineError(column, TOO_DEEP);
+  return e;
 }

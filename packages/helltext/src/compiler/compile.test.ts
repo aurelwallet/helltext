@@ -4,6 +4,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import type { CompiledFile, Step } from "../compiled";
+import { load } from "../runner/load";
 import { compile, formatError } from "./compile";
 
 const source = (...lines: string[]) => lines.join("\n");
@@ -1425,6 +1426,29 @@ describe("limits (17)", () => {
     expect(() => compiled(...deep(4))).not.toThrow();
     expect(errors(...deep(5))).toEqual([
       "6:1 optional and either nest at most 4 levels deep (recipe r)",
+    ]);
+  });
+
+  it("allows expressions 64 levels deep, as loading does", () => {
+    const file = (e: string) =>
+      recipe("capture n = number", `let x = ${e}`, "check x > 0");
+    const shapes = [
+      (k: number) => Array(k).fill("n").join(" + "),
+      (k: number) => "- ".repeat(k - 1) + "n",
+      (k: number) => "trim(".repeat(k - 1) + "n" + ")".repeat(k - 1),
+    ];
+    for (const shape of shapes) {
+      expect(load(compiled(...file(shape(64))))).toMatchObject({ ok: true });
+      expect(errors(...file(shape(65)))).toEqual([
+        "4:11 expressions nest at most 64 levels deep",
+      ]);
+    }
+  });
+
+  it("refuses deep brackets without running out of stack", () => {
+    const deep = "(".repeat(5_000) + "1" + ")".repeat(5_000);
+    expect(errors(...recipe(`check ${deep}`))).toEqual([
+      "3:74 expressions nest at most 64 levels deep",
     ]);
   });
 
