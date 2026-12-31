@@ -8,6 +8,7 @@ import {
   type MatchContext,
 } from "../matchers";
 import { foldedOf, wordStartsOf } from "../matchers/context";
+import { PatternTooSlow } from "../matchers/regex";
 import { matchWordCount } from "../matchers/words";
 import { charBefore, isGapChar, skipGap, words } from "../message";
 import type { Value } from "../value";
@@ -146,7 +147,13 @@ export class StepRunner {
   // Runs steps in order; the first failure stops them.
   run(steps: Step[], state: State): StepFailure | null {
     for (const step of steps) {
-      const failure = this.step(step, state);
+      let failure: StepFailure | null;
+      try {
+        failure = this.step(step, state);
+      } catch (error) {
+        if (error instanceof PatternTooSlow) error.line ??= step.line;
+        throw error;
+      }
       if (failure) return failure;
     }
     return null;

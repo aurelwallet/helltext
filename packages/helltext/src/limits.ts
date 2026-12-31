@@ -13,4 +13,7 @@ export const LIMITS = {
   // run out of stack.
   expressionDepth: 64,
   decimalDigits: 40,
+  // Steps all of a file's patterns may take on one message, so no pattern
+  // can run for a very long time.
+  patternSteps: 1_000_000,
 } as const;

@@ -605,3 +605,92 @@ describe("every recipe and message", () => {
     );
   });
 });
+
+describe("pattern steps (17)", () => {
+  // The safety check refuses these patterns, so they're put in by hand, as
+  // one the check misses would be.
+  const slow = (source: string, ...lines: string[]) => {
+    const recipes = file(...lines);
+    const swap = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(swap);
+      if (value === null || typeof value !== "object") return value;
+      if ("source" in value && "flags" in value) return { source, flags: "" };
+      return Object.fromEntries(
+        Object.entries(value).map(([key, inner]) => [key, swap(inner)]),
+      );
+    };
+    return swap(recipes) as typeof recipes;
+  };
+  const message = "Ref 1234567890123456789012345678 failed";
+
+  it("stops a find that takes too long, naming its line", () => {
+    const recipes = slow(
+      "(?<amt>(?:\\d{1,3},?)+\\.\\d{2})",
+      "recipe r",
+      "  find /(?<amt>x)/",
+      "  output",
+      '    type = "debit"',
+    );
+    const started = Date.now();
+    expect(readWith(recipes, message)).toEqual({
+      result: "unreadable",
+      failure: {
+        recipe: "r",
+        line: 3,
+        reason: "a pattern took too long",
+        message: "r, line 3: a pattern took too long",
+      },
+    });
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("stops a guard or an output that takes too long", () => {
+    const guard = slow(
+      "(?:\\d{1,3},?)+$",
+      "recipe r",
+      "  when matches /x/",
+      "  output",
+      '    type = "debit"',
+    );
+    expect(readWith(guard, message)).toMatchObject({
+      result: "unreadable",
+      failure: {
+        recipe: "r",
+        line: null,
+        message: "r: a pattern took too long",
+      },
+    });
+    const field = slow(
+      "(?:\\d{1,3},?)+$",
+      "recipe r",
+      "  output",
+      "    excerpt = message until /x/",
+    );
+    expect(readWith(field, message)).toMatchObject({
+      result: "unreadable",
+      failure: {
+        line: "output",
+        message: "r, output: a pattern took too long",
+      },
+    });
+  });
+
+  it("shares the limit between a message's patterns", () => {
+    const recipes = (count: number) =>
+      slow(
+        "(?:a|a?)+c",
+        ...Array.from({ length: count }, (_, i) => [
+          `recipe r${i}`,
+          "  when matches /x/",
+          "  output",
+          '    type = "debit"',
+        ]).flat(),
+      );
+    const text = `${"a".repeat(10)}b`;
+    expect(readWith(recipes(5), text)).toEqual({ result: "none" });
+    expect(readWith(recipes(20), text)).toMatchObject({
+      result: "unreadable",
+      failure: { recipe: "r9", reason: "a pattern took too long" },
+    });
+  });
+});

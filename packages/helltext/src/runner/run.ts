@@ -1,6 +1,7 @@
 import type { CompiledFile, Recipe, Test } from "../compiled";
 import { prepareHost, type Host, type PreparedHost } from "../host";
 import { matchAt, searchPattern, type MatchContext } from "../matchers";
+import { PatternTooSlow } from "../matchers/regex";
 import { prepareMessage } from "../message";
 import type { Value } from "../value";
 import { LANGUAGE_VERSION } from "../version";
@@ -67,6 +68,29 @@ function failure(
   return { recipe, line, reason, message: `${recipe}, ${where}: ${reason}` };
 }
 
+function fields(
+  recipe: Recipe,
+  scope: Scope,
+  values: Map<string, Value>,
+): void {
+  const ctx = scope.ctx;
+  for (const [name, field] of Object.entries(recipe.output)) {
+    let value: Value | null;
+    if ("message" in field) {
+      const until = field.message.until;
+      const match = until ? search(ctx, until, 0) : null;
+      const text = match ? ctx.text.slice(0, match.start).trimEnd() : ctx.text;
+      value = text === "" ? null : { type: "text", text };
+    } else {
+      const condition = field.if ? evaluate(field.if, scope) : null;
+      if (field.if && !(condition?.type === "boolean" && condition.value))
+        continue;
+      value = evaluate(field.value, scope);
+    }
+    if (value) values.set(name, value);
+  }
+}
+
 function attempt(
   file: CompiledFile,
   recipe: Recipe,
@@ -88,20 +112,11 @@ function attempt(
 
   const values = new Map<string, Value>();
   const scope = { vars: state.vars, ctx };
-  for (const [name, field] of Object.entries(recipe.output)) {
-    let value: Value | null;
-    if ("message" in field) {
-      const until = field.message.until;
-      const match = until ? search(ctx, until, 0) : null;
-      const text = match ? ctx.text.slice(0, match.start).trimEnd() : ctx.text;
-      value = text === "" ? null : { type: "text", text };
-    } else {
-      const condition = field.if ? evaluate(field.if, scope) : null;
-      if (field.if && !(condition?.type === "boolean" && condition.value))
-        continue;
-      value = evaluate(field.value, scope);
-    }
-    if (value) values.set(name, value);
+  try {
+    fields(recipe, scope, values);
+  } catch (error) {
+    if (error instanceof PatternTooSlow) error.line ??= "output";
+    throw error;
   }
 
   const reason = contract ? checkContract(values, contract, ctx.host) : null;
@@ -133,6 +148,15 @@ function stack(
   return { ...relation, match: lines };
 }
 
+// A pattern past the message's step limit (section 17) stops the reading.
+function tooSlow(recipe: string, error: PatternTooSlow): Failure {
+  const reason = error.message;
+  if (error.line === null) {
+    return { recipe, line: null, reason, message: `${recipe}: ${reason}` };
+  }
+  return failure(recipe, error.line, reason);
+}
+
 export function read(
   file: CompiledFile,
   message: string,
@@ -160,13 +184,19 @@ export function read(
   let supportedApplied = false;
   let furthest: { failure: Failure; at: number } | null = null;
   for (const recipe of file.recipes) {
-    if (!recipe.when.every((test) => holds(ctx, test))) continue;
-    if (recipe.status === "coming") {
-      if (!supportedApplied && coming === null) coming = recipe.name;
-      continue;
+    let result: Attempt;
+    try {
+      if (!recipe.when.every((test) => holds(ctx, test))) continue;
+      if (recipe.status === "coming") {
+        if (!supportedApplied && coming === null) coming = recipe.name;
+        continue;
+      }
+      supportedApplied = true;
+      result = attempt(file, recipe, ctx, options.contract);
+    } catch (error) {
+      if (!(error instanceof PatternTooSlow)) throw error;
+      return { result: "unreadable", failure: tooSlow(recipe.name, error) };
     }
-    supportedApplied = true;
-    const result = attempt(file, recipe, ctx, options.contract);
     if (result.ok) {
       const { output, stacksOn } = result;
       return stacksOn

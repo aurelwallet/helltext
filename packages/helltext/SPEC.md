@@ -686,7 +686,9 @@ Characters are compared as the pattern's flags make them: with `i`, `(a|A)+`
 overlaps. A back-reference may start with anything, and so may an escape in
 a class that names no character, such as `[\B]`.
 
-Everything else is allowed. Value: `text`.
+Everything else is allowed. A pattern the check lets through can still
+be slow, so matching also stops at a step limit (section 17). Value:
+`text`.
 
 ### 12.10 end
 
@@ -928,10 +930,20 @@ card_payment, line 9: expected date, found "yesterday at 14:05"
 | Text a recipe makes (with `+` or `replace`) | 10,000 characters |
 | A number a recipe makes (with `+`, `-` or `*`) | 40 digits, 40 decimal places |
 | Expressions nested inside each other | 64 levels |
+| Pattern steps on one message, for all patterns together | 1,000,000 |
 
 A message over the length limit has the result `none`. Text or a number
 made past its limit is `none`, so a recipe can't make values grow without
-end. A file over any other limit doesn't compile.
+end. A file over any other limit, except pattern steps, doesn't compile.
+
+A step is one try of one part of a pattern at one place in the message.
+When a message's patterns pass the step limit, reading stops. The result
+is `unreadable`, and its failure is "a pattern took too long" at the
+recipe, and the line or output, that passed it:
+
+```
+card_payment, line 4: a pattern took too long
+```
 
 ## 18. The compiled form
 
