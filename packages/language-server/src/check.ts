@@ -27,8 +27,25 @@ function recipeLine(lines: string[], recipe: string): number {
   return Math.max(found, 0);
 }
 
-// Lines and columns count from 0, as editors do.
+// Lines and columns count from 0, as editors do. A file the engine can't
+// check gets one problem, so the server carries on.
 export function check(source: string, options: Options): Problem[] {
+  try {
+    return problems(source, options);
+  } catch (error) {
+    return [
+      {
+        line: 0,
+        start: 0,
+        end: source.split(/\r?\n/, 1)[0].length,
+        message: `this file can't be checked: ${(error as Error).message}`,
+        severity: "error",
+      },
+    ];
+  }
+}
+
+function problems(source: string, options: Options): Problem[] {
   const lines = source.split(/\r?\n/);
   const result = compile(source);
   if (!result.ok) {

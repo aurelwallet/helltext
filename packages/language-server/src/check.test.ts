@@ -1,6 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { check, formatted } from "./check";
+
+vi.mock("@aurelwallet/helltext", async (original) => {
+  const engine = await original<typeof import("@aurelwallet/helltext")>();
+  return {
+    ...engine,
+    compile: (source: string) => {
+      if (source.includes("#crash")) throw new RangeError("too deep");
+      return engine.compile(source);
+    },
+  };
+});
 
 const on = { aurelFields: true };
 const off = { aurelFields: false };
@@ -21,6 +32,18 @@ describe("check", () => {
         start: 2,
         end: 7,
         message: expect.stringContaining('found "bogus"'),
+        severity: "error",
+      },
+    ]);
+  });
+
+  it("reports a file the engine can't check, instead of stopping", () => {
+    expect(check("language 2 #crash\nrecipe x", on)).toEqual([
+      {
+        line: 0,
+        start: 0,
+        end: 17,
+        message: "this file can't be checked: too deep",
         severity: "error",
       },
     ]);
