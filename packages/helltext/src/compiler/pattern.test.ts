@@ -30,6 +30,45 @@ describe("pattern safety (12.9)", () => {
   });
 
   it.each([
+    ["(a+){3}", "nested quantifier at `(a+){3}`"],
+    ["(a{1,5})+", "nested quantifier at `(a{1,5})+`"],
+    ["(?:\\d{1,3},?)+$", "nested quantifier at `(?:\\d{1,3},?)+`"],
+    ["(?:a?a?)+$", "nested quantifier at `(?:a?a?)+`"],
+    ["(?:a{0,30}){0,30}$", "nested quantifier at `(?:a{0,30}){0,30}`"],
+    [
+      "(?<amt>(?:\\d{1,3},?)+\\.\\d{2})",
+      "nested quantifier at `(?:\\d{1,3},?)+`",
+    ],
+    ["(a|a){1,40}$", "overlapping alternatives at `(a|a){1,40}`"],
+    ["(?:[\\B]|B)+$", "overlapping alternatives at `(?:[\\B]|B)+`"],
+    ["(?:[\\1]|1)+$", "overlapping alternatives at `(?:[\\1]|1)+`"],
+  ])("refuses bounded and hidden repeats: %s", (source, message) => {
+    expect(refused(source)).toBe(message);
+  });
+
+  it("refuses flags inside a pattern", () => {
+    expect(refused("(?i:a|A)+$")).toBe("flags inside a pattern at `(?i:`");
+    expect(refused("x(?-i:a)")).toBe("flags inside a pattern at `(?-i:`");
+  });
+
+  it.each([
+    [
+      "(?:.*|z)(?:.*|z)(?:.*|z).*=",
+      "unbounded quantifiers that can match the same text at `(?:.*|z)(?:.*|z)`",
+    ],
+    [
+      "(?:a|b+)b*",
+      "unbounded quantifiers that can match the same text at `(?:a|b+)b*`",
+    ],
+  ])("refuses repeats inside groups that share text: %s", (source, message) => {
+    expect(refused(source)).toBe(message);
+  });
+
+  it("lets a group's repeat stand apart when the group ends with a separator", () => {
+    expect(refused("(?:a+b)a+")).toBeNull();
+  });
+
+  it.each([
     [".*.*=", "unbounded quantifiers that can match the same text at `.*.*`"],
     ["a*a*b", "unbounded quantifiers that can match the same text at `a*a*`"],
     [
@@ -77,8 +116,6 @@ describe("pattern safety (12.9)", () => {
     "^Payment of £(?<amount>[\\d,]+\\.\\d{2}) to (?<to>.+?) on (?<day>\\d{2}\\/\\d{2}\\/\\d{4})",
     "(?<c>[A-Z0-9]{10}) (?<w>\\w+)",
     "(?<=ref:\\s?)\\w+",
-    "(a+){3}",
-    "(a{1,5})+",
     "(a(?:b|c))+",
     "(a|b)+",
     "(\\d|[a-z])+",

@@ -18,6 +18,8 @@ type Node =
       options: Node[][];
       name: string | null;
       look: boolean;
+      start: number;
+      end: number;
     }
   | {
       kind: "repeat";
@@ -143,6 +145,7 @@ function withCases(set: CharSet): CharSet {
 
 class Parser {
   at = 0;
+  refused: string | null = null;
   readonly unicode: boolean;
   readonly ignoreCase: boolean;
   readonly dotAll: boolean;
@@ -241,6 +244,7 @@ class Parser {
   }
 
   group(): Node {
+    const start = this.at;
     this.at++;
     let name: string | null = null;
     let look = false;
@@ -256,10 +260,14 @@ class Parser {
       const end = this.source.indexOf(">", this.at);
       name = this.source.slice(this.at + 2, end);
       this.at = end + 1;
+    } else if (rest.startsWith("?")) {
+      const end = this.source.indexOf(":", this.at);
+      this.refused ??= `flags inside a pattern at \`${this.source.slice(this.at - 1, end + 1)}\``;
+      this.at = end + 1;
     }
     const options = this.options();
     this.at++;
-    return { kind: "group", options, name, look };
+    return { kind: "group", options, name, look, start, end: this.at };
   }
 
   charClass(): Node {
@@ -300,7 +308,7 @@ class Parser {
       return char(0x08);
     }
     const node = this.escape();
-    return node.kind === "chars" ? node.set : [];
+    return node.kind === "chars" ? node.set : ALL;
   }
 
   escape(): Node {
@@ -482,6 +490,32 @@ function hasUnbounded(node: Node): boolean {
   return unbounded(node) || containsUnbounded(node);
 }
 
+// The characters of an unbounded repeat that can end the node, so it can
+// run on into what follows: `.*` in `(?:.*|z)`, but not `a+` in `(?:a+b)`.
+function trailing(node: Node): CharSet | null {
+  if (node.kind === "repeat") {
+    return unbounded(node) ? nodeChars(node.node) : null;
+  }
+  if (node.kind !== "group" || node.look) return null;
+  const sets: CharSet = [];
+  for (const option of node.options) {
+    const sequence = opened(option);
+    for (let i = sequence.length - 1; i >= 0; i--) {
+      const set = trailing(sequence[i]);
+      const after = sequence.slice(i + 1);
+      if (
+        set &&
+        after.every((n) => nodeNullable(n) || within(nodeChars(n), set))
+      ) {
+        sets.push(...set);
+        break;
+      }
+      if (!nodeNullable(sequence[i])) break;
+    }
+  }
+  return sets.length > 0 ? normaliseSet(sets) : null;
+}
+
 // Two unbounded repeats that can share the text between them (`.*.*`,
 // `\d+,?\d*`, `.*x.*x`): each way to split it is tried, which on a long
 // message takes seconds, or for ever with more of them. Something must
@@ -490,13 +524,14 @@ function sharedRepeats(nodes: Node[], source: string): string | null {
   const sequence = opened(nodes);
   for (let i = 0; i < sequence.length; i++) {
     const node = sequence[i];
-    if (!unbounded(node) || node.kind !== "repeat") continue;
-    const set = nodeChars(node.node);
+    const set = trailing(node);
+    if (!set) continue;
     for (const next of sequence.slice(i + 1)) {
       const chars = nodeChars(next);
       if (hasUnbounded(next) && intersects(chars, set)) {
-        const end = next.kind === "repeat" ? next.end : node.end;
-        return `unbounded quantifiers that can match the same text at \`${source.slice(node.start, end)}\``;
+        const { start, end } = node as { start: number; end: number };
+        const to = "end" in next ? next.end : end;
+        return `unbounded quantifiers that can match the same text at \`${source.slice(start, to)}\``;
       }
       if (!within(chars, set) && !nodeNullable(next)) break;
     }
@@ -522,15 +557,27 @@ function findShared(options: Node[][], source: string): string | null {
   return null;
 }
 
+// A repeat with a choice of how many times it runs.
+function varies(node: Node): boolean {
+  return node.kind === "repeat" && node.min < node.max;
+}
+
+function containsVarying(node: Node): boolean {
+  return children(node).some((c) => varies(c) || containsVarying(c));
+}
+
 function findUnsafe(nodes: Node[], source: string): string | null {
   for (const node of nodes) {
-    if (unbounded(node) && node.kind === "repeat") {
+    if (node.kind === "repeat" && node.max > 1) {
       const part = source.slice(node.start, node.end);
-      if (containsUnbounded(node.node)) {
+      if (unbounded(node) && containsUnbounded(node.node)) {
         return `nested unbounded quantifier at \`${part}\``;
       }
       if (overlapping(alternatives(node.node))) {
         return `overlapping alternatives at \`${part}\``;
+      }
+      if (containsVarying(node.node)) {
+        return `nested quantifier at \`${part}\``;
       }
     }
     const inner = findUnsafe(children(node), source);
@@ -561,6 +608,7 @@ export function checkPattern(source: string, flags: string): PatternCheck {
   }
   const parser = new Parser(source, flags);
   const options = parser.options();
+  if (parser.refused) return { ok: false, message: parser.refused };
   const nodes = options.flat();
   const unsafe = findUnsafe(nodes, source) ?? findShared(options, source);
   if (unsafe) return { ok: false, message: unsafe };

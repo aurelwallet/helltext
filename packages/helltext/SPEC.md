@@ -667,20 +667,24 @@ message with one pattern and the `as…` functions (section 13.3).
 **Safety.** A pattern is refused when compiling, with the part at fault
 named, if it:
 
-- applies an unbounded quantifier (`*`, `+`, `{n,}`) to something that
-  contains another unbounded quantifier (`(a+)+`, `(\w*\s?)*`), or
-- applies an unbounded quantifier to a group of alternatives that
-  **overlap**: two of them can start with the same character, or both can
-  match nothing (`(a|ab)*`, `(\d|\w)+`, `(ab|ac)+`; write `(a(?:b|c))+`
-  instead), or
+- applies a quantifier that can repeat more than once (`*`, `+`, `{n,}`,
+  `{n,m}` with `m` over 1) to something that contains a quantifier with a
+  choice of count (`(a+)+`, `(\w*\s?)*`, `(\d{1,3},?)+`, `(a?){30}`), or
+- applies such a quantifier to a group of alternatives that **overlap**:
+  two of them can start with the same character, or both can match
+  nothing (`(a|ab)*`, `(\d|\w)+`, `(ab|ac)+`, `(a|a){1,40}`; write
+  `(a(?:b|c))+` instead), or
 - has two unbounded quantifiers in a row that can match the **same
   text**: nothing stands between them that the first can't match and
-  can't be left out (`.*.*`, `\d+,?\d*`, `.*x.*x`; write `\d+(?:,\d+)?`
-  or use `text until`), or
+  can't be left out (`.*.*`, `\d+,?\d*`, `.*x.*x`, `(?:.*|z).*`; write
+  `\d+(?:,\d+)?` or use `text until`). A group counts when one of its
+  alternatives can end with such a quantifier, or
+- sets flags inside the pattern (`(?i:…)`), or
 - is longer than 1,000 characters.
 
 Characters are compared as the pattern's flags make them: with `i`, `(a|A)+`
-overlaps. A back-reference may start with anything.
+overlaps. A back-reference may start with anything, and so may an escape in
+a class that names no character, such as `[\B]`.
 
 Everything else is allowed. Value: `text`.
 
