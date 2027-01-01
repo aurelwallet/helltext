@@ -178,8 +178,11 @@ describe("money (12.4)", () => {
   it("reads marks with a dot, and not inside words", () => {
     expect(moneyOf("money", "Rs. 500")).toBe("50000 INR");
     expect(moneyOf("money", "Rs.500")).toBe("50000 INR");
-    expect(read("money", "$.50", { defaults: ['currency "USD"'] })).toBeNull();
-    expect(read("money", "€.99")).toBeNull();
+    expect(moneyOf("money", "$.50", ['currency "USD"'])).toBe("50 USD");
+    expect(moneyOf("money", "€.99")).toBe("99 EUR");
+    expect(
+      read("money", "KES.50", { defaults: ['currency "KES"'] }),
+    ).toBeNull();
     expect(read("money", "Rsx 500")).toBeNull();
     expect(read("money", "5 KESX")).toBeNull();
     expect(

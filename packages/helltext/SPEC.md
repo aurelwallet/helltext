@@ -537,7 +537,8 @@ after it, with or without a space between:
   `500 all good` has no mark, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
   compared case-insensitively. A mark that ends in a letter may be
-  followed by `.` (`Rs.`). A symbol may not, so `$.50` doesn't match.
+  followed by `.` (`Rs.`). After a symbol, the number may start at its
+  decimal point: `$.50` is 0.50.
 
 The longest mark wins (`US$` over `$`). A mark that ends in a letter can't
 run on into a word: `5 KESX` has no mark.
