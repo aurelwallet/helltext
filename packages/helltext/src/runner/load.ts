@@ -483,21 +483,47 @@ function semantics(compiled: CompiledFile, errors: string[]): void {
 
   if (compiled.recipes.length > LIMITS.recipesPerFile)
     errors.push(`recipes: more than ${LIMITS.recipesPerFile}`);
+  // Worked out once per define, with the count stopping just past the
+  // limit, so defines that use each other many times stay quick.
+  type Summary = { count: number; deepest: number; vars: Set<string> };
+  const summaries = new Map<string, Summary>();
+  const summarize = (steps: Step[]): Summary => {
+    const summary: Summary = { count: 0, deepest: 0, vars: new Set() };
+    const add = (n: number) => {
+      summary.count = Math.min(summary.count + n, LIMITS.stepsPerRecipe + 1);
+    };
+    walk(steps, (s, d) => {
+      add(1);
+      if (s.op === "optional" || s.op === "either")
+        summary.deepest = Math.max(summary.deepest, d + 1);
+      if (s.op === "capture")
+        ("pattern" in s ? s.groups : [s.name]).forEach((g) =>
+          summary.vars.add(g),
+        );
+      if (s.op === "let") summary.vars.add(s.name);
+      if (s.op === "use") {
+        const inner = summaryOf(s.name);
+        add(inner.count);
+        summary.deepest = Math.max(summary.deepest, d + inner.deepest);
+        for (const v of inner.vars) {
+          if (summary.vars.size > LIMITS.variablesPerRecipe) break;
+          summary.vars.add(v);
+        }
+      }
+    });
+    return summary;
+  };
+  const summaryOf = (name: string): Summary => {
+    let found = summaries.get(name);
+    if (!found) {
+      found = summarize(defines[name]);
+      summaries.set(name, found);
+    }
+    return found;
+  };
+
   compiled.recipes.forEach((recipe, i) => {
-    let count = 0;
-    let deepest = 0;
-    const vars = new Set<string>();
-    const visit = (steps: Step[], depth: number): void =>
-      walk(steps, (s, d) => {
-        count++;
-        if (s.op === "optional" || s.op === "either")
-          deepest = Math.max(deepest, depth + d + 1);
-        if (s.op === "capture")
-          ("pattern" in s ? s.groups : [s.name]).forEach((g) => vars.add(g));
-        if (s.op === "let") vars.add(s.name);
-        if (s.op === "use") visit(defines[s.name], depth + d);
-      });
-    visit(recipe.steps, 0);
+    const { count, deepest, vars } = summarize(recipe.steps);
     const path = `recipes[${i}]`;
     if (recipe.stacksOn) {
       if (compiled.language < 2)

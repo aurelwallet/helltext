@@ -4,6 +4,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import type { CompiledFile, Step } from "../compiled";
+import { load } from "../runner/load";
 import { compile, formatError } from "./compile";
 
 const source = (...lines: string[]) => lines.join("\n");
@@ -1365,6 +1366,48 @@ describe("limits (17)", () => {
     ]);
   });
 
+  it("counts defines that use each other many times quickly", () => {
+    const chain = (n: number) => [
+      "language 1",
+      "define d0",
+      "  let v = 1",
+      ...Array.from({ length: n }, (_, i) => [
+        `define d${i + 1}`,
+        `  use d${i}`,
+        `  use d${i}`,
+      ]).flat(),
+      "recipe r",
+      `  use d${n}`,
+    ];
+    const started = Date.now();
+    const lines = chain(40);
+    expect(errors(...lines)).toEqual([
+      `${lines.length - 1}:1 recipe r has ${3 * 2 ** 40 - 1} steps; the limit is 200`,
+    ]);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("finds optional nested too deep through a define used many times", () => {
+    const lines = [
+      "language 1",
+      "define d0",
+      "  optional",
+      "    optional",
+      "      optional",
+      "        expect end",
+      "define d1",
+      "  use d0",
+      "  use d0",
+      "recipe r",
+      "  optional",
+      "    optional",
+      "      use d1",
+    ];
+    expect(errors(...lines)).toEqual([
+      "5:1 optional and either nest at most 4 levels deep (recipe r)",
+    ]);
+  });
+
   it("allows optional and either 4 levels deep, through defines", () => {
     const nest = (depth: number, indent = 1) =>
       Array.from(
@@ -1383,6 +1426,29 @@ describe("limits (17)", () => {
     expect(() => compiled(...deep(4))).not.toThrow();
     expect(errors(...deep(5))).toEqual([
       "6:1 optional and either nest at most 4 levels deep (recipe r)",
+    ]);
+  });
+
+  it("allows expressions 64 levels deep, as loading does", () => {
+    const file = (e: string) =>
+      recipe("capture n = number", `let x = ${e}`, "check x > 0");
+    const shapes = [
+      (k: number) => Array(k).fill("n").join(" + "),
+      (k: number) => "- ".repeat(k - 1) + "n",
+      (k: number) => "trim(".repeat(k - 1) + "n" + ")".repeat(k - 1),
+    ];
+    for (const shape of shapes) {
+      expect(load(compiled(...file(shape(64))))).toMatchObject({ ok: true });
+      expect(errors(...file(shape(65)))).toEqual([
+        "4:11 expressions nest at most 64 levels deep",
+      ]);
+    }
+  });
+
+  it("refuses deep brackets without running out of stack", () => {
+    const deep = "(".repeat(5_000) + "1" + ")".repeat(5_000);
+    expect(errors(...recipe(`check ${deep}`))).toEqual([
+      "3:74 expressions nest at most 64 levels deep",
     ]);
   });
 

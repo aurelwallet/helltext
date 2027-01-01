@@ -53,12 +53,19 @@ async function publish(document: TextDocument) {
   await connection.sendDiagnostics({ uri: document.uri, diagnostics });
 }
 
-documents.onDidChangeContent(({ document }) => void publish(document));
+// A problem sending diagnostics is logged, not left to stop the server.
+function republish(document: TextDocument): void {
+  publish(document).catch((error: unknown) =>
+    connection.console.error(`HellText: ${String(error)}`),
+  );
+}
+
+documents.onDidChangeContent(({ document }) => republish(document));
 documents.onDidClose(({ document }) =>
   connection.sendDiagnostics({ uri: document.uri, diagnostics: [] }),
 );
 connection.onDidChangeConfiguration(() => {
-  for (const document of documents.all()) void publish(document);
+  for (const document of documents.all()) republish(document);
 });
 
 connection.onDocumentFormatting(({ textDocument }) => {

@@ -67,7 +67,21 @@ make the engine misbehave.
 To install an extension from this repository:
 
 - **Zed:** choose Install Dev Extension in Zed and pick `editors/zed`. Zed
-  gets the language server from npm.
+  gets the language server from npm. To use one you built, set its path in
+  your Zed settings:
+
+  ```json
+  {
+    "lsp": {
+      "helltext": {
+        "binary": {
+          "path": "/path/to/helltext/packages/language-server/dist/server.js"
+        }
+      }
+    }
+  }
+  ```
+
 - **VS Code:** run `pnpm build`, then `pnpm --filter helltext package`, and
   install `editors/vscode/dist/helltext.vsix` with Install from VSIX.
 

@@ -18,6 +18,8 @@ type Node =
       options: Node[][];
       name: string | null;
       look: boolean;
+      start: number;
+      end: number;
     }
   | {
       kind: "repeat";
@@ -106,23 +108,71 @@ const LINE_BREAKS: CharSet = [
 ];
 
 const propertyCache = new Map<string, CharSet>();
+const SURROGATES: [number, number] = [0xd800, 0xdfff];
+// The planes with characters other than private use. The rest are each
+// one kind of character but for their last two, so a test of one stands
+// for the plane.
+const ASSIGNED_PLANES = [0, 1, 2, 3, 14];
 
+const planeTexts = new Map<number, string>();
+
+// A plane's characters in order, from code point `plane * 0x10000`, with
+// the surrogates left out of plane 0.
+function planeText(plane: number): string {
+  const cached = planeTexts.get(plane);
+  if (cached) return cached;
+  const units = new Uint16Array(plane === 0 ? 0x10000 - 0x800 : 0x20000);
+  for (let i = 0, code = plane * 0x10000; i < units.length; code++) {
+    if (plane === 0) {
+      if (code < 0xd800 || code > 0xdfff) units[i++] = code;
+      continue;
+    }
+    const offset = code - 0x10000;
+    units[i++] = 0xd800 + (offset >> 10);
+    units[i++] = 0xdc00 + (offset & 0x3ff);
+  }
+  let text = "";
+  for (let i = 0; i < units.length; i += 8192) {
+    const chunk = units.subarray(i, i + 8192) as unknown as number[];
+    text += String.fromCharCode.apply(null, chunk);
+  }
+  planeTexts.set(plane, text);
+  return text;
+}
+
+// A Unicode property's characters, found with one search for runs of
+// them per plane rather than a test of each of 1.1 million.
 function propertySet(escape: string): CharSet {
   const cached = propertyCache.get(escape);
   if (cached) return cached;
-  const re = new RegExp(`^${escape}$`, "u");
   const set: CharSet = [];
-  let start = -1;
-  for (let code = 0; code <= MAX + 1; code++) {
-    const inside = code <= MAX && re.test(String.fromCodePoint(code));
-    if (inside && start === -1) start = code;
-    if (!inside && start !== -1) {
-      set.push([start, code - 1]);
-      start = -1;
+  const re = new RegExp(`(?:${escape})+`, "gu");
+  const one = (code: number) => {
+    re.lastIndex = 0;
+    return re.test(String.fromCodePoint(code));
+  };
+  if (one(0xd800) || one(0xdc00)) set.push(SURROGATES);
+  for (let plane = 0; plane <= 16; plane++) {
+    const base = plane * 0x10000;
+    if (!ASSIGNED_PLANES.includes(plane)) {
+      if (one(base + 0x1000)) set.push([base, base + 0xfffd]);
+      if (one(base + 0xfffe)) set.push([base + 0xfffe, base + 0xffff]);
+      continue;
+    }
+    const width = plane === 0 ? 1 : 2;
+    const point = (i: number) =>
+      plane === 0 && i >= 0xd800 ? i + 0x800 : base + i / width;
+    re.lastIndex = 0;
+    for (const run of planeText(plane).matchAll(re)) {
+      const from = point(run.index);
+      const to = point(run.index + run[0].length - width);
+      if (from < 0xd800 && to > 0xdfff) set.push([from, 0xd7ff], [0xe000, to]);
+      else set.push([from, to]);
     }
   }
-  propertyCache.set(escape, set);
-  return set;
+  const normalised = normaliseSet(set);
+  propertyCache.set(escape, normalised);
+  return normalised;
 }
 
 // Every case form of the characters, for the i flag.
@@ -143,6 +193,10 @@ function withCases(set: CharSet): CharSet {
 
 class Parser {
   at = 0;
+  refused: string | null = null;
+  // Escapes in a class that name no character, so its complement must be
+  // widened again.
+  rough: CharSet = [];
   readonly unicode: boolean;
   readonly ignoreCase: boolean;
   readonly dotAll: boolean;
@@ -241,6 +295,7 @@ class Parser {
   }
 
   group(): Node {
+    const start = this.at;
     this.at++;
     let name: string | null = null;
     let look = false;
@@ -256,16 +311,21 @@ class Parser {
       const end = this.source.indexOf(">", this.at);
       name = this.source.slice(this.at + 2, end);
       this.at = end + 1;
+    } else if (rest.startsWith("?")) {
+      const end = this.source.indexOf(":", this.at);
+      this.refused ??= `flags inside a pattern at \`${this.source.slice(this.at - 1, end + 1)}\``;
+      this.at = end + 1;
     }
     const options = this.options();
     this.at++;
-    return { kind: "group", options, name, look };
+    return { kind: "group", options, name, look, start, end: this.at };
   }
 
   charClass(): Node {
     this.at++;
     const negate = this.peek() === "^";
     if (negate) this.at++;
+    this.rough = [];
     const set: CharSet = [];
     while (this.at < this.source.length && this.peek() !== "]") {
       const from = this.classItem();
@@ -290,7 +350,10 @@ class Parser {
     this.at++;
     const chars = this.chars(set);
     if (!negate || chars.kind !== "chars") return chars;
-    return { kind: "chars", set: complement(chars.set) };
+    return {
+      kind: "chars",
+      set: normaliseSet([...complement(chars.set), ...this.rough]),
+    };
   }
 
   classItem(): CharSet {
@@ -300,7 +363,11 @@ class Parser {
       return char(0x08);
     }
     const node = this.escape();
-    return node.kind === "chars" ? node.set : [];
+    if (node.kind !== "chars") {
+      this.rough.push(...ALL);
+      return ALL;
+    }
+    return node.set;
   }
 
   escape(): Node {
@@ -482,6 +549,32 @@ function hasUnbounded(node: Node): boolean {
   return unbounded(node) || containsUnbounded(node);
 }
 
+// The characters of an unbounded repeat that can end the node, so it can
+// run on into what follows: `.*` in `(?:.*|z)`, but not `a+` in `(?:a+b)`.
+function trailing(node: Node): CharSet | null {
+  if (node.kind === "repeat") {
+    return unbounded(node) ? nodeChars(node.node) : null;
+  }
+  if (node.kind !== "group" || node.look) return null;
+  const sets: CharSet = [];
+  for (const option of node.options) {
+    const sequence = opened(option);
+    for (let i = sequence.length - 1; i >= 0; i--) {
+      const set = trailing(sequence[i]);
+      const after = sequence.slice(i + 1);
+      if (
+        set &&
+        after.every((n) => nodeNullable(n) || within(nodeChars(n), set))
+      ) {
+        sets.push(...set);
+        break;
+      }
+      if (!nodeNullable(sequence[i])) break;
+    }
+  }
+  return sets.length > 0 ? normaliseSet(sets) : null;
+}
+
 // Two unbounded repeats that can share the text between them (`.*.*`,
 // `\d+,?\d*`, `.*x.*x`): each way to split it is tried, which on a long
 // message takes seconds, or for ever with more of them. Something must
@@ -490,13 +583,14 @@ function sharedRepeats(nodes: Node[], source: string): string | null {
   const sequence = opened(nodes);
   for (let i = 0; i < sequence.length; i++) {
     const node = sequence[i];
-    if (!unbounded(node) || node.kind !== "repeat") continue;
-    const set = nodeChars(node.node);
+    const set = trailing(node);
+    if (!set) continue;
     for (const next of sequence.slice(i + 1)) {
       const chars = nodeChars(next);
       if (hasUnbounded(next) && intersects(chars, set)) {
-        const end = next.kind === "repeat" ? next.end : node.end;
-        return `unbounded quantifiers that can match the same text at \`${source.slice(node.start, end)}\``;
+        const { start, end } = node as { start: number; end: number };
+        const to = "end" in next ? next.end : end;
+        return `unbounded quantifiers that can match the same text at \`${source.slice(start, to)}\``;
       }
       if (!within(chars, set) && !nodeNullable(next)) break;
     }
@@ -522,15 +616,27 @@ function findShared(options: Node[][], source: string): string | null {
   return null;
 }
 
+// A repeat with a choice of how many times it runs.
+function varies(node: Node): boolean {
+  return node.kind === "repeat" && node.min < node.max;
+}
+
+function containsVarying(node: Node): boolean {
+  return children(node).some((c) => varies(c) || containsVarying(c));
+}
+
 function findUnsafe(nodes: Node[], source: string): string | null {
   for (const node of nodes) {
-    if (unbounded(node) && node.kind === "repeat") {
+    if (node.kind === "repeat" && node.max > 1) {
       const part = source.slice(node.start, node.end);
-      if (containsUnbounded(node.node)) {
+      if (unbounded(node) && containsUnbounded(node.node)) {
         return `nested unbounded quantifier at \`${part}\``;
       }
       if (overlapping(alternatives(node.node))) {
         return `overlapping alternatives at \`${part}\``;
+      }
+      if (containsVarying(node.node)) {
+        return `nested quantifier at \`${part}\``;
       }
     }
     const inner = findUnsafe(children(node), source);
@@ -561,6 +667,7 @@ export function checkPattern(source: string, flags: string): PatternCheck {
   }
   const parser = new Parser(source, flags);
   const options = parser.options();
+  if (parser.refused) return { ok: false, message: parser.refused };
   const nodes = options.flat();
   const unsafe = findUnsafe(nodes, source) ?? findShared(options, source);
   if (unsafe) return { ok: false, message: unsafe };

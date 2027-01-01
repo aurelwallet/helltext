@@ -6,7 +6,7 @@
   "publisher": "aurel",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -59,7 +59,7 @@
   "devDependencies": {
     "@aurelwallet/helltext-language-server": "workspace:*",
     "@types/node": "catalog:",
-    "@types/vscode": "~1.90.0",
+    "@types/vscode": "~1.91.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "catalog:",

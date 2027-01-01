@@ -73,6 +73,23 @@ export function readNumber(
   return { end, value: decimal(groups.join(""), fraction, negative) };
 }
 
+// Only decimals, right after a symbol, as many as the currency has: ".50"
+// in "$.50".
+function fractionAt(
+  text: string,
+  pos: number,
+  format: NumberFormat,
+  places: number,
+): Read | null {
+  if (text[pos] !== format.decimal) return null;
+  const fraction = digitsAt(text, pos + 1);
+  if (fraction === "" || fraction.length > places) return null;
+  return {
+    end: pos + 1 + fraction.length,
+    value: decimal("0", fraction, false),
+  };
+}
+
 export function matchNumber(
   ctx: MatchContext,
   pos: number,
@@ -107,25 +124,39 @@ export function matchNumber(
   };
 }
 
-// A currency mark at `pos`: a code, or a symbol optionally followed by ".".
+type Found = { end: number; mark: Mark; word: boolean };
+
+// A currency mark at `pos`: a code, or a symbol, followed by "." if it
+// ends in a letter. After the number, a code not in capitals is "refused":
+// "500 usd" isn't money.
 function markAt(
   ctx: MatchContext,
   pos: number,
   allowed: string[] | undefined,
-): { end: number; mark: Mark } | null {
+  afterNumber = false,
+): Found | "refused" | null {
   const only = allowed?.map(fold);
+  let refused = false;
   for (const mark of ctx.host.marks) {
     if (only && !only.includes(mark.folded)) continue;
     let end = foldedAt(ctx.text, pos, mark.folded);
     if (end === null) continue;
+    const word = /\p{L}$/u.test(mark.folded);
     // A mark that ends in a letter can't run on into a word: "KESX".
-    if (/\p{L}$/u.test(mark.folded) && isLetter(charAt(ctx.text, end))) {
-      continue;
+    if (word && isLetter(charAt(ctx.text, end))) continue;
+    if (afterNumber && mark.isCode) {
+      const written = ctx.text.slice(pos, end);
+      if (written !== written.toUpperCase()) {
+        refused = true;
+        continue;
+      }
     }
-    if (!mark.isCode && ctx.text[end] === ".") end++;
-    return { end, mark };
+    // A word may be shortened with a dot ("Rs."). After a symbol, matchMoney
+    // decides: "$.50" is 0.50, "₹.500" is 500.
+    if (word && !mark.isCode && ctx.text[end] === ".") end++;
+    return { end, mark, word };
   }
-  return null;
+  return refused ? "refused" : null;
 }
 
 function currencyOf(
@@ -174,17 +205,35 @@ export function matchMoney(
   };
 
   sign();
-  let found = markAt(ctx, at, options.marks);
+  const before = markAt(ctx, at, options.marks);
+  let found = before === "refused" ? null : before;
+  let places: number | null = null;
+  if (found && !found.word) {
+    const code = currencyOf(ctx, found.mark, options.currency);
+    places = code === null ? 0 : (ctx.host.currencies.get(code)?.decimals ?? 0);
+  }
   if (found) {
     at = found.end;
+    // A dot after a symbol that isn't a decimal point shortens it: "₹.500".
+    if (places !== null && text[at] === ".") {
+      if (!fractionAt(text, at, format, places)) at++;
+    }
     if (text[at] === " ") at++;
     sign();
   }
-  const number = readNumber(text, at, format, false);
+  const number =
+    readNumber(text, at, format, false) ??
+    (places !== null ? fractionAt(text, at, format, places) : null);
   if (!number) return null;
   at = number.end;
   if (!found) {
-    const after = markAt(ctx, text[at] === " " ? at + 1 : at, options.marks);
+    const after = markAt(
+      ctx,
+      text[at] === " " ? at + 1 : at,
+      options.marks,
+      true,
+    );
+    if (after === "refused") return null;
     if (after) {
       found = after;
       at = after.end;

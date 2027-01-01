@@ -131,6 +131,25 @@ describe("money (12.4)", () => {
     expect(moneyOf("money", message, ['currency "KES"'])).toBe("7000 KES");
   });
 
+  it("takes a code after the number only in capitals", () => {
+    const kes = { defaults: ['currency "KES"'] };
+    expect(moneyOf("money", "500 USD", ['currency "KES"'])).toBe("50000 USD");
+    expect(read("money", "500 usd and more", kes)).toBeNull();
+    expect(read("money", "500 Usd", kes)).toBeNull();
+    expect(read("money", "500usd", kes)).toBeNull();
+    expect(read("money", "500 jpy", kes)).toBeNull();
+    expect(read("money(mark none)", "300 eur from Ann", kes)).toBeNull();
+    expect(read('money(marks "KES")', "500 usd", kes)).toMatchObject({
+      rest: " usd",
+    });
+    expect(read("money", "300 bob from Ann", kes)).toMatchObject({
+      rest: " bob from Ann",
+    });
+    expect(moneyOf("money", "kes 70", ['currency "USD"'])).toBe("7000 KES");
+    expect(moneyOf("money", "70 Ksh.", ['currency "KES"'])).toBe("7000 KES");
+    expect(moneyOf("money", "70 ksh", ['currency "USD"'])).toBe("7000 KES");
+  });
+
   it("reads the rows of 20.5", () => {
     expect(moneyOf('money(currency "KES")', "Ksh1,500.5")).toBe("150050 KES");
     expect(read('money(currency "USD")', "$1,50.00")).toBeNull();
@@ -167,6 +186,18 @@ describe("money (12.4)", () => {
   it("reads marks with a dot, and not inside words", () => {
     expect(moneyOf("money", "Rs. 500")).toBe("50000 INR");
     expect(moneyOf("money", "Rs.500")).toBe("50000 INR");
+    expect(moneyOf("money", "$.50", ['currency "USD"'])).toBe("50 USD");
+    expect(moneyOf("money", "$.5", ['currency "USD"'])).toBe("50 USD");
+    expect(moneyOf("money", "€.99")).toBe("99 EUR");
+    expect(moneyOf("money", "₹.50")).toBe("50 INR");
+    expect(moneyOf("money", "₹.500")).toBe("50000 INR");
+    expect(moneyOf("money", "$. 50", ['currency "USD"'])).toBe("5000 USD");
+    expect(moneyOf("money", "¥.50")).toBe("50 JPY");
+    expect(moneyOf('money(format "1.234,56")', "€.500")).toBe("50000 EUR");
+    expect(moneyOf('money(format "1.234,56")', "€,50")).toBe("50 EUR");
+    expect(
+      read("money", "KES.50", { defaults: ['currency "KES"'] }),
+    ).toBeNull();
     expect(read("money", "Rsx 500")).toBeNull();
     expect(read("money", "5 KESX")).toBeNull();
     expect(
@@ -238,7 +269,7 @@ describe("money (12.4)", () => {
           const gap = space ? " " : "";
           const message = before
             ? `${mark}${gap}${amount}`
-            : `${amount}${gap}${mark}`;
+            : `${amount}${gap}${mark.toUpperCase()}`;
           expect(moneyOf("money", `${message} next`)).toBe(`${minor} EUR`);
         },
       ),

@@ -174,6 +174,100 @@ describe("capture (11.3)", () => {
     ).toEqual({ n: "Ann Mary" });
   });
 
+  it("keeps the sign of a signed amount it reads up to", () => {
+    const lines = [
+      "capture a = text until money(signed)",
+      "capture b = money(signed)",
+      ...out("a", "b"),
+    ];
+    for (const amount of ["-$125.00", "(125.00)", "($125.00)"]) {
+      expect(
+        output(lines, `Your balance is ${amount} today`, {
+          defaults: ['currency "USD"'],
+        }),
+      ).toEqual({
+        a: "Your balance is",
+        b: { amount: -12500, currency: "USD" },
+      });
+    }
+    expect(
+      output(
+        ["capture a = text until number(signed)", ...out("a")],
+        "Change -5 points",
+      ),
+    ).toEqual({ a: "Change" });
+    expect(
+      output(["capture a = text until money", ...out("a")], "Balance -$5.00", {
+        defaults: ['currency "USD"'],
+      }),
+    ).toEqual({ a: "Balance -" });
+  });
+
+  it("reads past an amount with a code not in capitals", () => {
+    const options = { defaults: ['currency "KES"'] };
+    expect(
+      output(
+        ["capture a = text until money", "capture m = money", ...out("a", "m")],
+        "Got 500 usd, now KES 20",
+        options,
+      ),
+    ).toEqual({ a: "Got 500 usd, now", m: { amount: 2000, currency: "KES" } });
+    expect(
+      output(
+        ["find money", "capture a = text until end", ...out("a")],
+        "Got 500 usd, now KES 20 left",
+        options,
+      ),
+    ).toEqual({ a: "left" });
+  });
+
+  it("reads a leading + from the word it starts", () => {
+    const usd = { defaults: ['currency "USD"'] };
+    expect(
+      output(
+        [
+          "capture a = text until money(signed)",
+          "capture b = money(signed)",
+          ...out("a", "b"),
+        ],
+        "Refund +$125.00 today",
+        usd,
+      ),
+    ).toEqual({ a: "Refund", b: { amount: 12500, currency: "USD" } });
+    expect(
+      output(
+        [
+          "capture a = text until number(signed)",
+          "capture b = number(signed)",
+          ...out("a", "b"),
+        ],
+        "Change +5 points",
+      ),
+    ).toEqual({ a: "Change", b: 5 });
+  });
+
+  it("takes a signed amount that starts before another match", () => {
+    const usd = { defaults: ['currency "USD"'] };
+    expect(
+      output(
+        ["capture a = text until number | money(signed)", ...out("a")],
+        "Change -500 today",
+        usd,
+      ),
+    ).toEqual({ a: "Change" });
+    expect(
+      output(
+        [
+          "find number | money(signed)",
+          "capture a = text until end",
+          ...out("a"),
+        ],
+        "Change -500 today",
+        usd,
+      ),
+    ).toEqual({ a: "today" });
+  });
+
   it("fails when the text would be empty or the end isn't found", () => {
     expect(failure(['capture n = text until "on"'], "on time")).toBe(
       'r, line 3: expected text before "on", found "on time"',

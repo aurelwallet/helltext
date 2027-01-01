@@ -204,10 +204,23 @@ export function exprTypes(expr: Expr, vars: Map<string, Types>): Types {
   }
 }
 
+function stateKey(name: string, vars: Map<string, Types>): string {
+  const entries = [...vars].map(([v, types]) => `${v}:${[...types].sort()}`);
+  return `${name}\n${entries.sort().join("\n")}`;
+}
+
+function copyTypes(from: Map<string, Types>, to: Map<string, Types>): void {
+  to.clear();
+  for (const [name, types] of from) to.set(name, new Set(types));
+}
+
 export function variableTypes(
   steps: Step[],
   defines: Record<string, Step[]>,
   vars = new Map<string, Types>(),
+  // A define's effect on the types so far, so a define used many times
+  // isn't walked again for the same types.
+  used = new Map<string, Map<string, Types>>(),
 ) {
   const add = (name: string, types: Iterable<ValueType>) => {
     const set = vars.get(name) ?? new Set();
@@ -223,11 +236,21 @@ export function variableTypes(
     } else if (step.op === "let") {
       add(step.name, exprTypes(step.expr, vars));
     } else if (step.op === "use") {
-      variableTypes(defines[step.name] ?? [], defines, vars);
+      const key = stateKey(step.name, vars);
+      let after = used.get(key);
+      if (!after) {
+        after = new Map();
+        copyTypes(vars, after);
+        variableTypes(defines[step.name] ?? [], defines, after, used);
+        used.set(key, after);
+      }
+      copyTypes(after, vars);
     } else if (step.op === "optional") {
-      variableTypes(step.steps, defines, vars);
+      variableTypes(step.steps, defines, vars, used);
     } else if (step.op === "either") {
-      step.branches.forEach((branch) => variableTypes(branch, defines, vars));
+      step.branches.forEach((branch) =>
+        variableTypes(branch, defines, vars, used),
+      );
     }
   }
   return vars;

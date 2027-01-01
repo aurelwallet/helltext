@@ -3,6 +3,7 @@ import type { Defaults } from "../compiled";
 import type { PreparedHost } from "../host";
 import { charAt, charClass, isWordStart } from "../message";
 import type { CalendarDate, Value } from "../value";
+import type { Budget } from "./regex";
 
 // What matchers read with: the normalised message, the file's defaults,
 // the host, and the day the recipe runs (for dates without a year).
@@ -17,6 +18,8 @@ export type MatchContext = {
   // foldedOf).
   starts?: number[];
   folded?: string;
+  // What's left of the message's pattern steps (section 17).
+  patternSteps?: Budget;
 };
 
 // Every position where a word starts, in order.

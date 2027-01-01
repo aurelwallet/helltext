@@ -1,7 +1,8 @@
 name: Release to npm
 
 # A tag names one package and its version, like plugin-kit@2.1.0, and
-# stages just that one. Run by hand, it stages every version not yet on npm.
+# stages just that one. Run by hand on main, it stages every version not yet
+# on npm.
 on:
   push:
     tags: ["helltext@*", "plugin-kit@*", "language-server@*"]
@@ -19,12 +20,23 @@ concurrency:
 jobs:
   publish:
     name: Stage new versions
+    # Its rules allow only main and the release tags.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Check the branch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Run by hand, this stages only from main, not $REF"
+            exit 1
+          fi
       - name: Check the tag
         if: github.ref_type == 'tag'
         env:

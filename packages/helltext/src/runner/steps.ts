@@ -8,6 +8,7 @@ import {
   type MatchContext,
 } from "../matchers";
 import { foldedOf, wordStartsOf } from "../matchers/context";
+import { PatternTooSlow } from "../matchers/regex";
 import { matchWordCount } from "../matchers/words";
 import { charBefore, isGapChar, skipGap, words } from "../message";
 import type { Value } from "../value";
@@ -57,6 +58,16 @@ function trailingGap(text: string, from: number): number {
   return end;
 }
 
+// What a signed amount can start with, just before a word start. "+" isn't
+// punctuation, so "+5" is a word of its own.
+const SIGNS = ["-", "("];
+
+function signedOf(matcher: Matcher): boolean {
+  if ("number" in matcher) return matcher.number.signed === true;
+  if ("money" in matcher) return matcher.money.signed === true;
+  return false;
+}
+
 // The earliest place at or after `from` where one of the matchers matches:
 // a word start, or any position for patterns. Earliest wins; at the same
 // place, the one listed first.
@@ -92,10 +103,16 @@ export function search(
     ) {
       continue;
     }
+    const signed = signedOf(matcher);
     for (const pos of wordStartsOf(ctx)) {
       if (pos < from) continue;
-      if (pos >= (best?.start ?? Infinity)) break;
-      const match = matchAt(matcher, ctx, pos);
+      // A sign one character back can still start before the best match.
+      if (pos >= (best?.start ?? Infinity) + (signed ? 1 : 0)) break;
+      const before = pos - 1;
+      const match =
+        (signed && before >= from && SIGNS.includes(ctx.text[before])
+          ? matchAt(matcher, ctx, before)
+          : null) ?? matchAt(matcher, ctx, pos);
       if (better(match)) {
         best = match;
         break;
@@ -146,7 +163,13 @@ export class StepRunner {
   // Runs steps in order; the first failure stops them.
   run(steps: Step[], state: State): StepFailure | null {
     for (const step of steps) {
-      const failure = this.step(step, state);
+      let failure: StepFailure | null;
+      try {
+        failure = this.step(step, state);
+      } catch (error) {
+        if (error instanceof PatternTooSlow) error.line ??= step.line;
+        throw error;
+      }
       if (failure) return failure;
     }
     return null;

@@ -424,6 +424,28 @@ describe("load (18)", () => {
     ).toMatchObject({
       errors: ["recipes[0]: more than 200 steps"],
     });
+    const chain = Object.fromEntries(
+      Array.from({ length: 41 }, (_, i) => [
+        `d${i}`,
+        i === 0
+          ? steps(1)
+          : [
+              { line: 1, op: "use", name: `d${i - 1}` },
+              { line: 1, op: "use", name: `d${i - 1}` },
+            ],
+      ]),
+    );
+    const started = Date.now();
+    expect(
+      load({
+        ...base,
+        defines: chain,
+        recipes: [recipe({ steps: [{ line: 1, op: "use", name: "d40" }] })],
+      }),
+    ).toMatchObject({
+      errors: ["recipes[0]: more than 200 steps"],
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
     const nest = (depth: number): object =>
       depth === 0
         ? { line: 1, op: "skip", words: 1 }

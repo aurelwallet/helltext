@@ -63,6 +63,8 @@ export class Cursor {
   private at = 0;
   // The variables read by expressions on this line.
   readonly reads: { name: string; column: number }[] = [];
+  // How deep the expression being read nests, so far.
+  nesting = 0;
 
   constructor(
     private readonly tokens: Token[],

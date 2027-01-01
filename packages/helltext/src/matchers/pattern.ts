@@ -1,36 +1,51 @@
 import type { Pattern } from "../compiled";
+import { LIMITS } from "../limits";
 import { text } from "../value";
 import type { Match, MatchContext } from "./context";
+import { Regex, type Budget, type RegexMatch } from "./regex";
 
 // SPEC.md section 12.9. A pattern sees the message from the cursor on, so
 // `^` is the cursor and `$` the end of the message.
 
-const compiled = new WeakMap<Pattern, { sticky: RegExp; search: RegExp }>();
+const compiled = new WeakMap<Pattern, Regex>();
 
-function regexps(pattern: Pattern): { sticky: RegExp; search: RegExp } {
+function regexOf(pattern: Pattern): Regex {
   let found = compiled.get(pattern);
   if (!found) {
-    found = {
-      sticky: new RegExp(pattern.source, `${pattern.flags}y`),
-      search: new RegExp(pattern.source, `${pattern.flags}g`),
-    };
+    found = new Regex(pattern.source, pattern.flags);
     compiled.set(pattern, found);
   }
   return found;
 }
 
-function toMatch(result: RegExpExecArray, offset: number): Match {
-  const start = offset + result.index;
+function budgetOf(ctx: MatchContext): Budget {
+  ctx.patternSteps ??= { steps: LIMITS.patternSteps };
+  return ctx.patternSteps;
+}
+
+function toMatch(
+  re: Regex,
+  found: RegexMatch,
+  input: string,
+  offset: number,
+): Match {
+  const slice = (group: number) => {
+    const [from, to] = [found.slots[group * 2], found.slots[group * 2 + 1]];
+    return from === -1 || to === -1 ? null : input.slice(from, to);
+  };
   const groups: Record<string, string | null> = {};
-  for (const [name, value] of Object.entries(result.groups ?? {})) {
-    groups[name] = value ?? null;
+  for (const [name, indices] of re.names) {
+    const group = indices.find(
+      (i) => found.slots[i * 2] !== -1 && found.slots[i * 2 + 1] !== -1,
+    );
+    groups[name] = group === undefined ? null : slice(group);
   }
   // Group 1 if there is one, else the whole match.
-  const captured = result.length > 1 ? result[1] : result[0];
+  const captured = slice(re.groupCount > 0 ? 1 : 0);
   return {
-    start,
-    end: start + result[0].length,
-    value: captured === undefined ? null : text(captured),
+    start: offset + found.index,
+    end: offset + found.end,
+    value: captured === null ? null : text(captured),
     groups,
   };
 }
@@ -40,10 +55,10 @@ export function matchPattern(
   pos: number,
   pattern: Pattern,
 ): Match | null {
-  const re = regexps(pattern).sticky;
-  re.lastIndex = 0;
-  const result = re.exec(ctx.text.slice(pos));
-  return result ? toMatch(result, pos) : null;
+  const re = regexOf(pattern);
+  const rest = ctx.text.slice(pos);
+  const found = re.matchAt(rest, 0, budgetOf(ctx));
+  return found ? toMatch(re, found, rest, pos) : null;
 }
 
 // The earliest match at or after `from`, at any position.
@@ -52,8 +67,8 @@ export function searchPattern(
   from: number,
   pattern: Pattern,
 ): Match | null {
-  const re = regexps(pattern).search;
-  re.lastIndex = 0;
-  const result = re.exec(ctx.text.slice(from));
-  return result ? toMatch(result, from) : null;
+  const re = regexOf(pattern);
+  const rest = ctx.text.slice(from);
+  const found = re.search(rest, 0, budgetOf(ctx));
+  return found ? toMatch(re, found, rest, from) : null;
 }

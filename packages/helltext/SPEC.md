@@ -410,7 +410,13 @@ that skip one), and moves the cursor past the match.
 matches, and moves the cursor past the match. Patterns may match at any
 position, not only word starts. With `within N words`, only the next `N`
 words are searched. With alternatives, the earliest position wins; at the
-same position, the one listed first. Fails if nothing matches.
+same position, the one listed first. Fails if nothing matches. For `number`
+and `money` with `signed`, a `-` or `(` right before a word start is tried
+first, so `-$125.00` keeps its sign. Such a match starts at the sign, so
+`find number | money(signed)` on `-500` takes the money, which starts
+first. A `+` isn't punctuation (4.2), so `+125.00` is a word of its own and
+is read from its sign anyway. The same holds wherever a matcher is looked
+for at word starts (`text until`, `contains`).
 
 ### 11.3 capture
 
@@ -529,10 +535,18 @@ Value: `number`.
 A number (as in 12.3) with an optional **currency mark** right before or
 after it, with or without a space between:
 
-- a currency code from the host's table (`USD`, `EUR`, `KES`),
-  case-insensitive, or
+- a currency code from the host's table (`USD`, `EUR`, `KES`). Before the
+  number, any case counts. After it, the code must be in capitals:
+  `500 USD` is USD. A code written any other way after the number makes
+  the matcher fail there, so `500 usd`, `500 Usd` and `500 all good` (with
+  ALL in the table) aren't money. A search moves on to the next amount, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
-  optionally followed by `.` (`Rs.`), compared case-insensitively.
+  compared case-insensitively. A mark that ends in a letter may be
+  followed by `.` (`Rs.`), so `Rs.500` is 500. A code can't: `KES.50`
+  isn't money. After a symbol, the number may start at its decimal point
+  when it has no more decimals than the currency's minor unit: `$.50` and
+  `₹.50` are 0.50. Any other `.` right after a symbol shortens it, so
+  `₹.500` is 500 and `$. 50` is 50.
 
 The longest mark wins (`US$` over `$`). A mark that ends in a letter can't
 run on into a word: `5 KESX` has no mark.
@@ -667,22 +681,28 @@ message with one pattern and the `as…` functions (section 13.3).
 **Safety.** A pattern is refused when compiling, with the part at fault
 named, if it:
 
-- applies an unbounded quantifier (`*`, `+`, `{n,}`) to something that
-  contains another unbounded quantifier (`(a+)+`, `(\w*\s?)*`), or
-- applies an unbounded quantifier to a group of alternatives that
-  **overlap**: two of them can start with the same character, or both can
-  match nothing (`(a|ab)*`, `(\d|\w)+`, `(ab|ac)+`; write `(a(?:b|c))+`
-  instead), or
+- applies a quantifier that can repeat more than once (`*`, `+`, `{n,}`,
+  `{n,m}` with `m` over 1) to something that contains a quantifier with a
+  choice of count (`(a+)+`, `(\w*\s?)*`, `(\d{1,3},?)+`, `(a?){30}`), or
+- applies such a quantifier to a group of alternatives that **overlap**:
+  two of them can start with the same character, or both can match
+  nothing (`(a|ab)*`, `(\d|\w)+`, `(ab|ac)+`, `(a|a){1,40}`; write
+  `(a(?:b|c))+` instead), or
 - has two unbounded quantifiers in a row that can match the **same
   text**: nothing stands between them that the first can't match and
-  can't be left out (`.*.*`, `\d+,?\d*`, `.*x.*x`; write `\d+(?:,\d+)?`
-  or use `text until`), or
+  can't be left out (`.*.*`, `\d+,?\d*`, `.*x.*x`, `(?:.*|z).*`; write
+  `\d+(?:,\d+)?` or use `text until`). A group counts when one of its
+  alternatives can end with such a quantifier, or
+- sets flags inside the pattern (`(?i:…)`), or
 - is longer than 1,000 characters.
 
 Characters are compared as the pattern's flags make them: with `i`, `(a|A)+`
-overlaps. A back-reference may start with anything.
+overlaps. A back-reference may start with anything, and so may an escape in
+a class that names no character, such as `[\B]`.
 
-Everything else is allowed. Value: `text`.
+Everything else is allowed. A pattern the check lets through can still
+be slow, so matching also stops at a step limit (section 17). Value:
+`text`.
 
 ### 12.10 end
 
@@ -727,7 +747,7 @@ included.
 | `words(t)`, `letters(t)`, `digits(t)`, `length(t)` | Counts in text `t` |
 | `caps(t)` | `true` if no letter in `t` is lowercase |
 | `upper(t)`, `lower(t)`, `trim(t)` | Text; `trim` removes spaces at both ends |
-| `name(t)` | Each word capitalised and the rest lowercase, single-spaced, and each part of a hyphenated word too: `JANE  DOE` → `Jane Doe`, `EXAMPLE-TOWN` → `Example-Town`. A word already in mixed case keeps its capitals, only its first letter raised: `JaneAnn`, `mcDonald` → `McDonald` |
+| `name(t)` | Each word capitalised and the rest lowercase, single-spaced, and each part of a hyphenated word too: `JANE  DOE` → `Jane Doe`, `EXAMPLE-TOWN` → `Example-Town`. A word already in mixed case keeps its capitals, only its first letter raised: `JaneAnn`, `mcDonald` → `McDonald`. A bracket or quote before a word doesn't count as its first letter: `(BROWN)` → `(Brown)` |
 | `replace(t, from, to)` | `t` with every `from` replaced by `to` |
 | `datetime(d, t)` | A datetime from a date and a time, in the time's zone, or else the `timezone` default |
 | `datetime(d, t, zone)` | The same in `zone`, whatever zone `t` has: an offset (`"+03:00"`) or an IANA name (`"Europe/Berlin"`) |
@@ -924,10 +944,22 @@ card_payment, line 9: expected date, found "yesterday at 14:05"
 | Text a recipe makes (with `+` or `replace`) | 10,000 characters |
 | A number a recipe makes (with `+`, `-` or `*`) | 40 digits, 40 decimal places |
 | Expressions nested inside each other | 64 levels |
+| Pattern steps on one message, for all patterns together | 1,000,000 |
 
 A message over the length limit has the result `none`. Text or a number
 made past its limit is `none`, so a recipe can't make values grow without
-end. A file over any other limit doesn't compile.
+end. A file over any other limit, except pattern steps, doesn't compile.
+
+A step is one try of one part of a pattern at one place in the message.
+All of a file's patterns share the step limit on a message. When they pass
+it, reading stops and no later recipe is tried. So one recipe's slow
+pattern makes the whole message unreadable, even when another recipe would
+have read it. The result is `unreadable`, and its failure is "a pattern
+took too long" at the recipe, and the line or output, that passed it:
+
+```
+card_payment, line 4: a pattern took too long
+```
 
 ## 18. The compiled form
 
