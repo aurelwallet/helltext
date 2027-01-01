@@ -1,6 +1,6 @@
 {
   "name": "@aurelwallet/helltext-language-server",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "The HellText language server: mistakes as you type, formatting, hover help and completion.",
   "license": "MIT",
   "repository": {
