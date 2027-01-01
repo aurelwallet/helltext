@@ -253,6 +253,8 @@ describe("functions (13.3)", () => {
     ['name("mary-jane o-")', "Mary-Jane O-"],
     ['name("EXAMPLE CO  JaneAnn")', "Example Co JaneAnn"],
     ['name("mcDonald mARY")', "McDonald Mary"],
+    ['name("JAMES DOE (BROWN) LTD")', "James Doe (Brown) Ltd"],
+    ['name("2ND FLOOR")', "2nd Floor"],
     ['replace("a-b-c", "-", " ")', "a b c"],
     ['replace("abc", "", "x")', "abc"],
     ['time("00:00")', "00:00:00"],

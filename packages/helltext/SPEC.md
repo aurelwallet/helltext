@@ -737,7 +737,7 @@ included.
 | `words(t)`, `letters(t)`, `digits(t)`, `length(t)` | Counts in text `t` |
 | `caps(t)` | `true` if no letter in `t` is lowercase |
 | `upper(t)`, `lower(t)`, `trim(t)` | Text; `trim` removes spaces at both ends |
-| `name(t)` | Each word capitalised and the rest lowercase, single-spaced, and each part of a hyphenated word too: `JANE  DOE` → `Jane Doe`, `EXAMPLE-TOWN` → `Example-Town`. A word already in mixed case keeps its capitals, only its first letter raised: `JaneAnn`, `mcDonald` → `McDonald` |
+| `name(t)` | Each word capitalised and the rest lowercase, single-spaced, and each part of a hyphenated word too: `JANE  DOE` → `Jane Doe`, `EXAMPLE-TOWN` → `Example-Town`. A word already in mixed case keeps its capitals, only its first letter raised: `JaneAnn`, `mcDonald` → `McDonald`. A bracket or quote before a word doesn't count as its first letter: `(BROWN)` → `(Brown)` |
 | `replace(t, from, to)` | `t` with every `from` replaced by `to` |
 | `datetime(d, t)` | A datetime from a date and a time, in the time's zone, or else the `timezone` default |
 | `datetime(d, t, zone)` | The same in `zone`, whatever zone `t` has: an offset (`"+03:00"`) or an IANA name (`"Europe/Berlin"`) |

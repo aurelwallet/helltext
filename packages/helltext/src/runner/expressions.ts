@@ -178,23 +178,21 @@ function count(pattern: RegExp, text: string): number {
   return text.match(pattern)?.length ?? 0;
 }
 
-function capitalised(word: string): string {
-  const [first = "", ...rest] = [...word];
-  return first.toUpperCase() + rest.join("").toLowerCase();
-}
-
 // Each part of a hyphenated word too: EXAMPLE-TOWN → Example-Town. A
 // part already in mixed case keeps it (JaneAnn, McDonald); only its
-// first letter is raised.
+// first letter is raised, after any bracket or quote: (BROWN) → (Brown).
 function nameWord(word: string): string {
   return word
     .split("-")
     .map((part) => {
-      const [first = "", ...rest] = [...part];
+      const opening = /^[\p{Ps}\p{Pi}"']*/u.exec(part)?.[0] ?? "";
+      const [first = "", ...rest] = [...part.slice(opening.length)];
       const tail = rest.join("");
-      return /\p{Ll}/u.test(tail)
-        ? first.toUpperCase() + tail
-        : capitalised(part);
+      return (
+        opening +
+        first.toUpperCase() +
+        (/\p{Ll}/u.test(tail) ? tail : tail.toLowerCase())
+      );
     })
     .join("-");
 }
