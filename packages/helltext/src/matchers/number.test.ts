@@ -131,6 +131,17 @@ describe("money (12.4)", () => {
     expect(moneyOf("money", message, ['currency "KES"'])).toBe("7000 KES");
   });
 
+  it("takes a code after the number only in capitals", () => {
+    expect(moneyOf("money", "500 USD", ['currency "KES"'])).toBe("50000 USD");
+    expect(
+      read("money", "500 usd and more", { defaults: ['currency "KES"'] }),
+    ).toMatchObject({ rest: " usd and more" });
+    expect(
+      read("money", "300 bob from Ann", { defaults: ['currency "KES"'] }),
+    ).toMatchObject({ rest: " bob from Ann" });
+    expect(moneyOf("money", "70 Ksh.", ['currency "KES"'])).toBe("7000 KES");
+  });
+
   it("reads the rows of 20.5", () => {
     expect(moneyOf('money(currency "KES")', "Ksh1,500.5")).toBe("150050 KES");
     expect(read('money(currency "USD")', "$1,50.00")).toBeNull();
@@ -240,7 +251,7 @@ describe("money (12.4)", () => {
           const gap = space ? " " : "";
           const message = before
             ? `${mark}${gap}${amount}`
-            : `${amount}${gap}${mark}`;
+            : `${amount}${gap}${mark.toUpperCase()}`;
           expect(moneyOf("money", `${message} next`)).toBe(`${minor} EUR`);
         },
       ),

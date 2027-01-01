@@ -533,7 +533,8 @@ A number (as in 12.3) with an optional **currency mark** right before or
 after it, with or without a space between:
 
 - a currency code from the host's table (`USD`, `EUR`, `KES`),
-  case-insensitive, or
+  case-insensitive before the number and only in capitals after it, so
+  `500 all good` has no mark, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
   compared case-insensitively. A mark that ends in a letter may be
   followed by `.` (`Rs.`). A symbol may not, so `$.50` doesn't match.

@@ -108,11 +108,13 @@ export function matchNumber(
 }
 
 // A currency mark at `pos`: a code, or a symbol, followed by "." if it
-// ends in a letter.
+// ends in a letter. After the number, a code counts only in capitals, so
+// "500 all good" isn't 500 ALL.
 function markAt(
   ctx: MatchContext,
   pos: number,
   allowed: string[] | undefined,
+  afterNumber = false,
 ): { end: number; mark: Mark } | null {
   const only = allowed?.map(fold);
   for (const mark of ctx.host.marks) {
@@ -122,6 +124,10 @@ function markAt(
     const word = /\p{L}$/u.test(mark.folded);
     // A mark that ends in a letter can't run on into a word: "KESX".
     if (word && isLetter(charAt(ctx.text, end))) continue;
+    if (afterNumber && mark.isCode) {
+      const written = ctx.text.slice(pos, end);
+      if (written !== written.toUpperCase()) continue;
+    }
     // Only a word is shortened with a dot ("Rs."), so "$.50" is never 50.
     if (word && !mark.isCode && ctx.text[end] === ".") end++;
     return { end, mark };
@@ -185,7 +191,12 @@ export function matchMoney(
   if (!number) return null;
   at = number.end;
   if (!found) {
-    const after = markAt(ctx, text[at] === " " ? at + 1 : at, options.marks);
+    const after = markAt(
+      ctx,
+      text[at] === " " ? at + 1 : at,
+      options.marks,
+      true,
+    );
     if (after) {
       found = after;
       at = after.end;
