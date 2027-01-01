@@ -246,6 +246,28 @@ describe("capture (11.3)", () => {
     ).toEqual({ a: "Change", b: 5 });
   });
 
+  it("takes a signed amount that starts before another match", () => {
+    const usd = { defaults: ['currency "USD"'] };
+    expect(
+      output(
+        ["capture a = text until number | money(signed)", ...out("a")],
+        "Change -500 today",
+        usd,
+      ),
+    ).toEqual({ a: "Change" });
+    expect(
+      output(
+        [
+          "find number | money(signed)",
+          "capture a = text until end",
+          ...out("a"),
+        ],
+        "Change -500 today",
+        usd,
+      ),
+    ).toEqual({ a: "today" });
+  });
+
   it("fails when the text would be empty or the end isn't found", () => {
     expect(failure(['capture n = text until "on"'], "on time")).toBe(
       'r, line 3: expected text before "on", found "on time"',

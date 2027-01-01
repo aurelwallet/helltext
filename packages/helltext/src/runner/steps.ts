@@ -106,7 +106,8 @@ export function search(
     const signed = signedOf(matcher);
     for (const pos of wordStartsOf(ctx)) {
       if (pos < from) continue;
-      if (pos >= (best?.start ?? Infinity)) break;
+      // A sign one character back can still start before the best match.
+      if (pos >= (best?.start ?? Infinity) + (signed ? 1 : 0)) break;
       const before = pos - 1;
       const match =
         (signed && before >= from && SIGNS.includes(ctx.text[before])
