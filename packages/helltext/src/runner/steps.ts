@@ -58,8 +58,9 @@ function trailingGap(text: string, from: number): number {
   return end;
 }
 
-// What a signed amount can start with, just before a word start.
-const SIGNS = ["-", "+", "("];
+// What a signed amount can start with, just before a word start. "+" isn't
+// punctuation, so "+5" is a word of its own.
+const SIGNS = ["-", "("];
 
 function signedOf(matcher: Matcher): boolean {
   if ("number" in matcher) return matcher.number.signed === true;

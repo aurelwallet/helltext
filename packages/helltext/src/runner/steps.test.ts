@@ -221,6 +221,31 @@ describe("capture (11.3)", () => {
     ).toEqual({ a: "left" });
   });
 
+  it("reads a leading + from the word it starts", () => {
+    const usd = { defaults: ['currency "USD"'] };
+    expect(
+      output(
+        [
+          "capture a = text until money(signed)",
+          "capture b = money(signed)",
+          ...out("a", "b"),
+        ],
+        "Refund +$125.00 today",
+        usd,
+      ),
+    ).toEqual({ a: "Refund", b: { amount: 12500, currency: "USD" } });
+    expect(
+      output(
+        [
+          "capture a = text until number(signed)",
+          "capture b = number(signed)",
+          ...out("a", "b"),
+        ],
+        "Change +5 points",
+      ),
+    ).toEqual({ a: "Change", b: 5 });
+  });
+
   it("fails when the text would be empty or the end isn't found", () => {
     expect(failure(['capture n = text until "on"'], "on time")).toBe(
       'r, line 3: expected text before "on", found "on time"',
