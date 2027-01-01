@@ -102,8 +102,8 @@ pnpm test
 ## Releasing
 
 Each package has its own version. To release one, raise its version in its
-`package.json` and merge that to `main`. The build is tested, the new
-version is staged on npm and tagged, like `plugin-kit@2.1.0`, and a
+`package.json` and merge that to `main`. Once the checks pass there, the
+new version is staged on npm and tagged, like `plugin-kit@2.1.0`, and a
 maintainer approves it on npm with 2FA. Approve them in order: helltext,
 then plugin-kit, then language-server.
 
