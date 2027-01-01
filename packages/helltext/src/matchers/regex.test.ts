@@ -145,6 +145,34 @@ describe("the counting matcher", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
+  it.each([
+    [
+      "(.+) paid to",
+      "Received 500 from Ann on 3/1. ",
+      "Sent 500 to Ann. Ann paid to you",
+    ],
+    [
+      "(.*) has been credited",
+      "Your account was debited. ",
+      "KES 500 has been credited",
+    ],
+    ["(a|b)*c", "ab", "abbac"],
+    ["(?<who>[a-z ]+)x", "ab ", "ab abx"],
+  ])("searches %s through long text in few steps", (source, filler, hit) => {
+    const text = filler.repeat(2_000 / filler.length + 1).slice(0, 2_000);
+    const budget = { steps: 1_000_000 };
+    expect(new Regex(source, "").search(text, 0, budget)).toBeNull();
+    expect(1_000_000 - budget.steps).toBeLessThan(50_000);
+    same(source, "", text);
+    same(source, "", text + hit);
+    same(source, "", hit + text);
+  });
+
+  it("tries every start when a back-reference reads the leading run", () => {
+    same("(a+)b\\1", "", "aaabaa");
+    same("(?:(a)|b)*c\\1", "", "abbac");
+  });
+
   it("shares one limit between searches", () => {
     const budget = { steps: 100 };
     const re = new Regex(".a", "");

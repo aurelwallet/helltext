@@ -491,17 +491,50 @@ function firstTests(node: Node): CharTest[] | null {
   }
 }
 
-// A pattern that starts with `X*` or `X+` for one character test X: a
+function hasBackref(node: Node): boolean {
+  switch (node.t) {
+    case "backref":
+      return true;
+    case "seq":
+      return node.items.some(hasBackref);
+    case "alt":
+      return node.options.some(hasBackref);
+    case "group":
+    case "look":
+    case "repeat":
+      return hasBackref(node.body);
+    default:
+      return false;
+  }
+}
+
+// One character test for a node that always matches exactly one character
+// from a set, such as `a`, `[ab]` or `(a|b)`.
+function oneChar(node: Node): CharTest | null {
+  if (node.t === "char") return node.test;
+  if (node.t === "group") return oneChar(node.body);
+  if (node.t !== "alt") return null;
+  const tests: CharTest[] = [];
+  for (const option of node.options) {
+    const test = oneChar(option);
+    if (!test) return null;
+    tests.push(test);
+  }
+  return (code) => tests.some((test) => test(code));
+}
+
+// A pattern whose first part is `X*` or `X+` for a one-character set X: a
 // search that failed from a place needn't try again inside the run of X
 // that follows it, since the rest was already tried at each of those.
+// Groups in the way only move captures, which nothing can read without a
+// back-reference.
 function leadingRun(node: Node): CharTest | null {
-  const first = node.t === "seq" ? node.items[0] : node;
-  return first?.t === "repeat" &&
-    first.max === Infinity &&
-    first.min <= 1 &&
-    first.body.t === "char"
-    ? first.body.test
-    : null;
+  if (node.t === "seq") return node.items[0] ? leadingRun(node.items[0]) : null;
+  if (node.t === "group") return leadingRun(node.body);
+  if (node.t !== "repeat" || node.max !== Infinity || node.min > 1) {
+    return null;
+  }
+  return oneChar(node.body);
 }
 
 export type RegexMatch = { index: number; end: number; slots: number[] };
@@ -536,7 +569,7 @@ export class Regex {
     this.names = parser.names;
     this.word = tester("\\w", this.flags);
     this.first = firstTests(tree);
-    this.lead = leadingRun(tree);
+    this.lead = hasBackref(tree) ? null : leadingRun(tree);
   }
 
   // The match starting exactly at `start`, if any.

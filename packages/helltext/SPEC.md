@@ -943,9 +943,11 @@ made past its limit is `none`, so a recipe can't make values grow without
 end. A file over any other limit, except pattern steps, doesn't compile.
 
 A step is one try of one part of a pattern at one place in the message.
-When a message's patterns pass the step limit, reading stops. The result
-is `unreadable`, and its failure is "a pattern took too long" at the
-recipe, and the line or output, that passed it:
+All of a file's patterns share the step limit on a message. When they pass
+it, reading stops and no later recipe is tried. So one recipe's slow
+pattern makes the whole message unreadable, even when another recipe would
+have read it. The result is `unreadable`, and its failure is "a pattern
+took too long" at the recipe, and the line or output, that passed it:
 
 ```
 card_payment, line 4: a pattern took too long

@@ -700,6 +700,32 @@ describe("pattern steps (17)", () => {
     });
   });
 
+  it("searches a long message with leading repeats within the limit", () => {
+    const recipes = file(
+      "recipe paid",
+      "  when matches /(.+) paid to/",
+      "  output",
+      '    type = "debit"',
+      "recipe credited",
+      "  find /(.*) has been credited/",
+      "  output",
+      '    type = "credit"',
+      "recipe upto",
+      "  capture v = text until /(a|b)*z/",
+      "  output",
+      '    type = "credit"',
+      "recipe last",
+      '  expect "Received"',
+      "  output",
+      '    type = "debit"',
+    );
+    const text = `Received ${"500 from Ann ab ".repeat(125)}`.slice(0, 2_000);
+    expect(readWith(recipes, text)).toMatchObject({
+      result: "match",
+      recipe: "last",
+    });
+  });
+
   it("shares the limit between a message's patterns", () => {
     const recipes = (count: number) =>
       slow(
