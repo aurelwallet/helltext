@@ -7,21 +7,6 @@ use zed_extension_api::{
 
 const PACKAGE: &str = "@aurelwallet/helltext-language-server";
 const SERVER: &str = "node_modules/@aurelwallet/helltext-language-server/dist/server.js";
-// The server in a checkout of this repository, once `pnpm build` has run.
-// Zed only reads files it indexes, and dist is ignored, so the package.json
-// says it's there.
-const IN_REPO: &str = "packages/language-server";
-
-// Only this repository's own language server, not any project's file at
-// that path.
-fn is_this_repo(worktree: &zed::Worktree) -> bool {
-    worktree
-        .read_text_file(&format!("{IN_REPO}/package.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .is_some_and(|json| json["name"] == PACKAGE)
-}
-
 struct HellText {
     installed: bool,
 }
@@ -78,10 +63,6 @@ impl zed::Extension for HellText {
                 arguments,
                 ..
             }) => (path, arguments.unwrap_or_default()),
-            _ if is_this_repo(worktree) => (
-                format!("{}/{IN_REPO}/dist/server.js", worktree.root_path()),
-                Vec::new(),
-            ),
             _ => {
                 let server = self.from_npm(id)?;
                 let full = std::env::current_dir()
