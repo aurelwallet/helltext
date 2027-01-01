@@ -203,6 +203,24 @@ describe("capture (11.3)", () => {
     ).toEqual({ a: "Balance -" });
   });
 
+  it("reads past an amount with a code not in capitals", () => {
+    const options = { defaults: ['currency "KES"'] };
+    expect(
+      output(
+        ["capture a = text until money", "capture m = money", ...out("a", "m")],
+        "Got 500 usd, now KES 20",
+        options,
+      ),
+    ).toEqual({ a: "Got 500 usd, now", m: { amount: 2000, currency: "KES" } });
+    expect(
+      output(
+        ["find money", "capture a = text until end", ...out("a")],
+        "Got 500 usd, now KES 20 left",
+        options,
+      ),
+    ).toEqual({ a: "left" });
+  });
+
   it("fails when the text would be empty or the end isn't found", () => {
     expect(failure(['capture n = text until "on"'], "on time")).toBe(
       'r, line 3: expected text before "on", found "on time"',

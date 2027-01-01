@@ -132,14 +132,22 @@ describe("money (12.4)", () => {
   });
 
   it("takes a code after the number only in capitals", () => {
+    const kes = { defaults: ['currency "KES"'] };
     expect(moneyOf("money", "500 USD", ['currency "KES"'])).toBe("50000 USD");
-    expect(
-      read("money", "500 usd and more", { defaults: ['currency "KES"'] }),
-    ).toMatchObject({ rest: " usd and more" });
-    expect(
-      read("money", "300 bob from Ann", { defaults: ['currency "KES"'] }),
-    ).toMatchObject({ rest: " bob from Ann" });
+    expect(read("money", "500 usd and more", kes)).toBeNull();
+    expect(read("money", "500 Usd", kes)).toBeNull();
+    expect(read("money", "500usd", kes)).toBeNull();
+    expect(read("money", "500 jpy", kes)).toBeNull();
+    expect(read("money(mark none)", "300 eur from Ann", kes)).toBeNull();
+    expect(read('money(marks "KES")', "500 usd", kes)).toMatchObject({
+      rest: " usd",
+    });
+    expect(read("money", "300 bob from Ann", kes)).toMatchObject({
+      rest: " bob from Ann",
+    });
+    expect(moneyOf("money", "kes 70", ['currency "USD"'])).toBe("7000 KES");
     expect(moneyOf("money", "70 Ksh.", ['currency "KES"'])).toBe("7000 KES");
+    expect(moneyOf("money", "70 ksh", ['currency "USD"'])).toBe("7000 KES");
   });
 
   it("reads the rows of 20.5", () => {

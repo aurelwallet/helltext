@@ -122,16 +122,19 @@ export function matchNumber(
   };
 }
 
+type Found = { end: number; mark: Mark; word: boolean };
+
 // A currency mark at `pos`: a code, or a symbol, followed by "." if it
-// ends in a letter. After the number, a code counts only in capitals, so
-// "500 all good" isn't 500 ALL.
+// ends in a letter. After the number, a code not in capitals is "refused":
+// "500 usd" isn't money.
 function markAt(
   ctx: MatchContext,
   pos: number,
   allowed: string[] | undefined,
   afterNumber = false,
-): { end: number; mark: Mark; word: boolean } | null {
+): Found | "refused" | null {
   const only = allowed?.map(fold);
+  let refused = false;
   for (const mark of ctx.host.marks) {
     if (only && !only.includes(mark.folded)) continue;
     let end = foldedAt(ctx.text, pos, mark.folded);
@@ -141,14 +144,17 @@ function markAt(
     if (word && isLetter(charAt(ctx.text, end))) continue;
     if (afterNumber && mark.isCode) {
       const written = ctx.text.slice(pos, end);
-      if (written !== written.toUpperCase()) continue;
+      if (written !== written.toUpperCase()) {
+        refused = true;
+        continue;
+      }
     }
     // Only a word is shortened with a dot ("Rs."). After a symbol, the dot
     // starts the number: "$.50" is 0.50.
     if (word && !mark.isCode && ctx.text[end] === ".") end++;
     return { end, mark, word };
   }
-  return null;
+  return refused ? "refused" : null;
 }
 
 function currencyOf(
@@ -197,7 +203,8 @@ export function matchMoney(
   };
 
   sign();
-  let found = markAt(ctx, at, options.marks);
+  const before = markAt(ctx, at, options.marks);
+  let found = before === "refused" ? null : before;
   if (found) {
     at = found.end;
     if (text[at] === " ") at++;
@@ -215,6 +222,7 @@ export function matchMoney(
       options.marks,
       true,
     );
+    if (after === "refused") return null;
     if (after) {
       found = after;
       at = after.end;

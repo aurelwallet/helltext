@@ -532,9 +532,11 @@ Value: `number`.
 A number (as in 12.3) with an optional **currency mark** right before or
 after it, with or without a space between:
 
-- a currency code from the host's table (`USD`, `EUR`, `KES`),
-  case-insensitive before the number and only in capitals after it, so
-  `500 all good` has no mark, or
+- a currency code from the host's table (`USD`, `EUR`, `KES`). Before the
+  number, any case counts. After it, the code must be in capitals:
+  `500 USD` is USD. A code written any other way after the number makes
+  the matcher fail there, so `500 usd`, `500 Usd` and `500 all good` (with
+  ALL in the table) aren't money. A search moves on to the next amount, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
   compared case-insensitively. A mark that ends in a letter may be
   followed by `.` (`Rs.`). After a symbol, the number may start at its
