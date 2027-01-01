@@ -1,13 +1,12 @@
 name: Release to npm
 
-# A push to main that changes a version stages that package on npm and tags
-# it, like plugin-kit@2.1.0. Run by hand on main, it does the same.
+# Once Checks passes on a push to main, each package whose version has no
+# tag yet is staged on npm and tagged, like plugin-kit@2.1.0.
 on:
-  push:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
     branches: [main]
-    paths:
-      - "packages/*/package.json"
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -21,12 +20,17 @@ jobs:
   publish:
     name: Stage new versions
     # Its rules allow only main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -36,8 +40,6 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm typecheck
-      - run: pnpm test
       # Each package keeps its own version. One with no tag yet is staged, in
       # dependency order, and tagged. It goes live once approved with 2FA.
       - name: Stage and tag each new version
