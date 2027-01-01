@@ -35,7 +35,9 @@ function toMatch(
   };
   const groups: Record<string, string | null> = {};
   for (const [name, indices] of re.names) {
-    const group = indices.find((i) => found.slots[i * 2 + 1] !== -1);
+    const group = indices.find(
+      (i) => found.slots[i * 2] !== -1 && found.slots[i * 2 + 1] !== -1,
+    );
     groups[name] = group === undefined ? null : slice(group);
   }
   // Group 1 if there is one, else the whole match.

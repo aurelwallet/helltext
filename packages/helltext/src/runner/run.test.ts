@@ -515,6 +515,16 @@ describe("results (16)", () => {
     });
   });
 
+  it("reads a back-reference inside its own group in a look-behind", () => {
+    const recipes = file(
+      "recipe r",
+      "  when matches /(?<=((?=\\1)a))/iu",
+      "  output",
+      '    type = "debit"',
+    );
+    expect(readWith(recipes, "ab 500")).toMatchObject({ result: "match" });
+  });
+
   it("reads guards on the whole message", () => {
     const guards = file(
       "recipe r",

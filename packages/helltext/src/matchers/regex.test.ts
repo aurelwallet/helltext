@@ -73,6 +73,10 @@ describe("the counting matcher", () => {
     ["(?=a)*b", "", "b"],
     ["(?<a>x)|(?<a>y)", "", "y"],
     ["(?:(?<a>x)|(?<a>y))\\k<a>", "", "yy"],
+    ["(?<=(a\\1))b", "", "ab"],
+    ["(?<=(?<n>a\\k<n>))b", "", "ab"],
+    ["(?<=((?=\\1)a))", "iu", "ab 500"],
+    ["(?<=(\\1a)\\1)b", "i", "aab"],
   ])("matches %s with %s like JavaScript", (source, flags, text) => {
     same(source, flags, text);
   });

@@ -726,7 +726,9 @@ export class Regex {
           break;
         }
         case Op.Backref: {
-          const group = ins.groups.find((g) => slots[g * 2 + 1] !== -1);
+          const group = ins.groups.find(
+            (g) => slots[g * 2] !== -1 && slots[g * 2 + 1] !== -1,
+          );
           if (group !== undefined) {
             const from = slots[group * 2];
             const to = slots[group * 2 + 1];
