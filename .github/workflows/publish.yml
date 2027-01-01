@@ -1,26 +1,26 @@
 name: Release to npm
 
-# A tag names one package and its version, like plugin-kit@2.1.0, and
-# stages just that one. Run by hand on main, it stages every version not yet
-# on npm.
+# A push to main that changes a version stages that package on npm and tags
+# it, like plugin-kit@2.1.0. Run by hand on main, it does the same.
 on:
   push:
-    tags: ["helltext@*", "plugin-kit@*", "language-server@*"]
+    branches: [main]
+    paths:
+      - "packages/*/package.json"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
-  # One group per tag, so tags pushed together each get their run.
-  group: publish-${{ github.ref }}
+  group: publish
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Stage new versions
-    # Its rules allow only main and the release tags.
+    # Its rules allow only main.
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -28,31 +28,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check the branch
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          REF: ${{ github.ref }}
-        run: |
-          if [ "$REF" != "refs/heads/main" ]; then
-            echo "Run by hand, this stages only from main, not $REF"
-            exit 1
-          fi
-      - name: Check the tag
-        if: github.ref_type == 'tag'
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          dir="packages/${TAG%@*}"
-          version=$(node -p "require('./$dir/package.json').version")
-          if [ "$version" != "${TAG#*@}" ]; then
-            echo "$TAG doesn't match $dir/package.json, which is $version"
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "$TAG isn't on main"
-            exit 1
-          fi
-          echo "PACKAGES=$dir" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -63,18 +38,24 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      # Each package keeps its own version. Versions not yet on npm are staged,
-      # in dependency order, and approved by hand with 2FA.
-      - name: Stage each new version
+      # Each package keeps its own version. One with no tag yet is staged, in
+      # dependency order, and tagged. It goes live once approved with 2FA.
+      - name: Stage and tag each new version
         run: |
-          for dir in ${PACKAGES:-packages/helltext packages/plugin-kit packages/language-server}; do
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for dir in packages/helltext packages/plugin-kit packages/language-server; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
-            if npm view "$name@$version" version >/dev/null 2>&1; then
-              echo "$name@$version is already published"
+            tag="${dir#packages/}@$version"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
               continue
             fi
-            rm -f "$dir"/*.tgz
-            (cd "$dir" && pnpm pack)
-            npm stage publish "./$(ls "$dir"/*.tgz)"
+            if ! npm view "$name@$version" version >/dev/null 2>&1; then
+              rm -f "$dir"/*.tgz
+              (cd "$dir" && pnpm pack)
+              npm stage publish "./$(ls "$dir"/*.tgz)"
+            fi
+            git tag "$tag"
+            git push origin "$tag"
           done
