@@ -539,8 +539,11 @@ after it, with or without a space between:
   ALL in the table) aren't money. A search moves on to the next amount, or
 - a mark the host lists for a currency (`$`, `€`, `£`, `₹`, `Ksh`),
   compared case-insensitively. A mark that ends in a letter may be
-  followed by `.` (`Rs.`). After a symbol, the number may start at its
-  decimal point: `$.50` is 0.50.
+  followed by `.` (`Rs.`), so `Rs.500` is 500. A code can't: `KES.50`
+  isn't money. After a symbol, the number may start at its decimal point
+  when it has no more decimals than the currency's minor unit: `$.50` and
+  `₹.50` are 0.50. Any other `.` right after a symbol shortens it, so
+  `₹.500` is 500 and `$. 50` is 50.
 
 The longest mark wins (`US$` over `$`). A mark that ends in a letter can't
 run on into a word: `5 KESX` has no mark.

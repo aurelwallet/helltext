@@ -73,15 +73,17 @@ export function readNumber(
   return { end, value: decimal(groups.join(""), fraction, negative) };
 }
 
-// Only decimals, right after a symbol: ".50" in "$.50".
+// Only decimals, right after a symbol, as many as the currency has: ".50"
+// in "$.50".
 function fractionAt(
   text: string,
   pos: number,
   format: NumberFormat,
+  places: number,
 ): Read | null {
   if (text[pos] !== format.decimal) return null;
   const fraction = digitsAt(text, pos + 1);
-  if (fraction === "") return null;
+  if (fraction === "" || fraction.length > places) return null;
   return {
     end: pos + 1 + fraction.length,
     value: decimal("0", fraction, false),
@@ -149,8 +151,8 @@ function markAt(
         continue;
       }
     }
-    // Only a word is shortened with a dot ("Rs."). After a symbol, the dot
-    // starts the number: "$.50" is 0.50.
+    // A word may be shortened with a dot ("Rs."). After a symbol, matchMoney
+    // decides: "$.50" is 0.50, "₹.500" is 500.
     if (word && !mark.isCode && ctx.text[end] === ".") end++;
     return { end, mark, word };
   }
@@ -205,14 +207,23 @@ export function matchMoney(
   sign();
   const before = markAt(ctx, at, options.marks);
   let found = before === "refused" ? null : before;
+  let places: number | null = null;
+  if (found && !found.word) {
+    const code = currencyOf(ctx, found.mark, options.currency);
+    places = code === null ? 0 : (ctx.host.currencies.get(code)?.decimals ?? 0);
+  }
   if (found) {
     at = found.end;
+    // A dot after a symbol that isn't a decimal point shortens it: "₹.500".
+    if (places !== null && text[at] === ".") {
+      if (!fractionAt(text, at, format, places)) at++;
+    }
     if (text[at] === " ") at++;
     sign();
   }
   const number =
     readNumber(text, at, format, false) ??
-    (found && !found.word ? fractionAt(text, at, format) : null);
+    (places !== null ? fractionAt(text, at, format, places) : null);
   if (!number) return null;
   at = number.end;
   if (!found) {

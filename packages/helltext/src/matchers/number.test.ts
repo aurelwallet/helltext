@@ -187,7 +187,14 @@ describe("money (12.4)", () => {
     expect(moneyOf("money", "Rs. 500")).toBe("50000 INR");
     expect(moneyOf("money", "Rs.500")).toBe("50000 INR");
     expect(moneyOf("money", "$.50", ['currency "USD"'])).toBe("50 USD");
+    expect(moneyOf("money", "$.5", ['currency "USD"'])).toBe("50 USD");
     expect(moneyOf("money", "€.99")).toBe("99 EUR");
+    expect(moneyOf("money", "₹.50")).toBe("50 INR");
+    expect(moneyOf("money", "₹.500")).toBe("50000 INR");
+    expect(moneyOf("money", "$. 50", ['currency "USD"'])).toBe("5000 USD");
+    expect(moneyOf("money", "¥.50")).toBe("50 JPY");
+    expect(moneyOf('money(format "1.234,56")', "€.500")).toBe("50000 EUR");
+    expect(moneyOf('money(format "1.234,56")', "€,50")).toBe("50 EUR");
     expect(
       read("money", "KES.50", { defaults: ['currency "KES"'] }),
     ).toBeNull();
